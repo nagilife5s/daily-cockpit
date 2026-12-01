@@ -1068,7 +1068,10 @@ function createApi(env) {
       return rows.map(pg => {
         const p = pg.properties || {};
         const d = toJst_(propDateRaw_(p['日付']));
-        return d ? { date: d.date, url: pg.url || null, text: noContent_(propText_(p['Journaling'])) } : null;
+        /* setupDone / closeDone / shukkin は Today タブの「一覧」用（2026-12-02） */
+        return d ? { date: d.date, url: pg.url || null, text: noContent_(propText_(p['Journaling'])),
+                     setupDone: propCheckbox_(p['セットアップ済']), closeDone: propCheckbox_(p['クローズ済']),
+                     shukkin: propMulti_(propAny_(p, JOURNAL_ALIASES.shukkin)) } : null;
       }).filter(Boolean);
     },
 

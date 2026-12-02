@@ -1282,18 +1282,21 @@ dcApplyLook();
   .today-head .dnav button:disabled { opacity: .4; }
   .today-head .dnav button:active { transform: translateY(1px) scale(.96); }
 
-  .tdy-back { border: 1px solid var(--line); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 3px 12px; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
   .tl-only { margin-left: auto; font-size: var(--fs-xs); color: var(--ink-2); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
   .tl-sum { font-size: var(--fs-sm); color: var(--ink-2); margin: 0 0 10px; }
   .tl-sum b.warn { color: var(--c-leave); }
   .tl-list { display: flex; flex-direction: column; gap: 6px; }
-  .tl-row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px 12px; }
-  .tl-row.today { border-color: var(--c-events); }
-  .tl-date { flex: none; width: 5.2em; font-weight: 700; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+  .tl-item { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); scroll-margin-top: 12px; }
+  .tl-item.today, .tl-item.open { border-color: var(--c-events); }
+  .tl-row { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; color: var(--ink); text-align: left; padding: 10px 12px; cursor: pointer; }
+  .tl-caret { flex: none; color: var(--ink-3); font-size: 10px; }
+  .tl-panel { border-top: 1px solid var(--line); padding: 14px 12px; }
+  .tl-part { font-size: var(--fs-sm); font-weight: 700; margin: 20px 0 10px; padding-bottom: 4px; border-bottom: 2px solid var(--line); }
+  .tl-date { flex: none; min-width: 5.6em; font-weight: 700; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
   .tl-shukkin { flex: 1; min-width: 0; font-size: var(--fs-xs); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tl-btn { flex: none; border: 1px solid color-mix(in oklch, var(--c-leave) 45%, var(--mixbase)); background: var(--paper); color: var(--c-leave); border-radius: 999px; padding: 4px 12px; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
+  .tl-btn { flex: none; border: 1px solid color-mix(in oklch, var(--c-leave) 45%, var(--mixbase)); background: var(--paper); color: var(--c-leave); border-radius: 999px; padding: 4px 12px; font-size: var(--fs-xs); font-weight: 600; }
   .tl-btn.done { border-color: var(--line); color: var(--ink-3); font-weight: 500; }
-  .tl-btn:active { transform: translateY(1px) scale(.97); }
+  @media (max-width: 560px) { .tl-row { gap: 6px; } .tl-btn { padding: 3px 7px; font-size: 10px; } }
   .tdy-sec { margin-bottom: 18px; }
   .tdy-sec > .sec-h { margin-bottom: 8px; }
   .tdy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
@@ -3072,7 +3075,10 @@ var Store = {
       DUMMY_WEEKEND.forEach(function (r) { if (r.date === date) sched.push(r); });
       var seen = {};                                  /* getWeek が土日を concat 済みの週があるので重複を落とす */
       sched = sched.filter(function (r) { if (seen[r.id]) return false; seen[r.id] = 1; return true; });
-      done({ date: date, schedule: sched, journal: jour, relationTitles: {} });
+      if (!jour && DUMMY_JOURNAL.some(function (d) { return d.date === date; }))
+        jour = { shukkin: ['出勤'], gyouji: 'ダミーの行事', gtdfb: 'ダミーの所見', setupDone: false, closeDone: false };
+      done({ date: date, schedule: sched, journal: jour, relationTitles: {},
+             tasks: [{ id: 'dd-' + date, name: '済んだタスクの例', status: 'Done', date: date, mikomi: 20, spentMin: 25 }] });
     }, 400);
   },
   getProjectDetail: function (id, done, fail) {
@@ -3235,7 +3241,7 @@ var state = {
   setupTaskView: 'adjust',   /* Setup の中のタスク欄のビュー（2026-09-29）。朝は調整から入る */   /* タスクタブ内のビュー: today | adjust | all */
   /* Today タブ内のビュー: setup（朝）| close（夜）。タブに入るたび時刻で既定を選び直す（2026-09-18） */
   todayView: 'setup',
-  todayFrom: null,     /* 一覧から日を開いたとき 'list'（「← 一覧へ」を出す）。2026-12-02 */
+  tlOpen: null,        /* 一覧で中身を開いている日 */
   tlYm: null,          /* 一覧の表示月 'YYYY-MM' */
   weekStart: null,
   week: null,          /* Store から来た payload */
@@ -3455,11 +3461,11 @@ function ensureDay(date) {
   if (!date || dayInWeek(date) || state.days[date]) return;
   state.days[date] = { schedule: [], journal: null, loading: true, error: '' };
   Store.getDay(date, function (payload) {
-    state.days[date] = { schedule: payload.schedule || [], journal: payload.journal || null,
+    state.days[date] = { schedule: payload.schedule || [], journal: payload.journal || null, tasks: payload.tasks || [],
                          loading: false, error: '' };
     var rt = payload.relationTitles;
     if (rt) Object.keys(rt).forEach(function (k) { state.relationTitles[k] = rt[k]; });
-    if (state.selectedDate === date && state.mode === 'today') { withTransition(renderTodayTab); return; }
+    if (state.mode === 'today' && (state.todayView === 'list' ? state.tlOpen : state.selectedDate) === date) { withTransition(renderTodayTab); return; }
     if (state.selectedDate === date && state.mode === 'week') withTransition(function () {
       renderDayPane();
       if (state.gridMode === 'day') renderGrid();
@@ -3467,7 +3473,7 @@ function ensureDay(date) {
   }, function (err) {
     state.days[date] = { schedule: [], journal: null, loading: false,
                          error: (err && err.message) ? String(err.message) : '取得に失敗しました' };
-    if (state.selectedDate === date && state.mode === 'today') { renderTodayTab(); return; }
+    if (state.mode === 'today' && (state.todayView === 'list' ? state.tlOpen : state.selectedDate) === date) { renderTodayTab(); return; }
     if (state.selectedDate === date && state.mode === 'week') renderDayPane();
   });
 }
@@ -5408,11 +5414,6 @@ function todayHead(date) {
     withTransition(renderTodayTab);
   });
   head.appendChild(nav);
-  if (state.todayFrom === 'list') {
-    var back = el('button', 'tdy-back', '← 一覧へ');
-    back.addEventListener('click', function () { openTodayList(); });
-    head.appendChild(back);
-  }
   return head;
 }
 
@@ -5467,7 +5468,12 @@ function saveJournal(date, patch) {
 
 function tasksOf(date) {
   var all = (state.week && state.week.allTasks) || [];
-  return all.filter(function (t) { return t.date === date; });
+  var out = all.filter(function (t) { return t.date === date; });
+  /* 週の外の完了済みは allTasks に無いので getDay の分を足す（同じ id は allTasks を優先） */
+  ((state.days[date] || {}).tasks || []).forEach(function (t) {
+    if (!all.some(function (x) { return x.id === t.id; })) out.push(t);
+  });
+  return out;
 }
 
 function doneButton(label, sub, pressed, onClick) {
@@ -5506,7 +5512,8 @@ function setupJournalCard(date) {
   sec.appendChild(jrEntry(rec));
   return sec;
 }
-function renderTodaySetup(root, date, j, dd) {
+/* compact=一覧の中。前日の日記・今日基準のタスク欄・リンク類と、Close と重なる出勤区分を省く */
+function renderTodaySetup(root, date, j, dd, compact) {
   /* セットアップちゃんが「今日はどんな日」の提案に置いた ⚠️ 行だけを拾って先頭に出す。
      休暇管理簿との食い違いはここに来る（専用プロパティを増やさない判断。設計メモ 3-3） */
   var warns = String(j.donnahi || '').split(/\r?\n/).filter(function (l) { return /^[\s・\-]*⚠/.test(l); });
@@ -5517,7 +5524,7 @@ function renderTodaySetup(root, date, j, dd) {
   }
 
   /* 0. 前の日の日記（2026-11-20 本人要望）。前日が空なら、7日以内でいちばん近い日記を出す */
-  root.appendChild(setupJournalCard(date));
+  if (!compact) root.appendChild(setupJournalCard(date));
 
   /* 1. 勤務。2026-09-29: カードの幅がまちまちで読みにくかったので、見出し列をそろえた1本の表にした。
      空の項目も「—」で出して、日によって並びが変わらないようにする */
@@ -5539,7 +5546,7 @@ function renderTodaySetup(root, date, j, dd) {
   sk.appendChild(shukkinChips(j, date, true));
   if (j.kyukaKanri) sk.appendChild(el('div', 'st', j.kyukaKanri));
   sk.appendChild(el('div', 'st', '全日の休暇は「出勤」を外す。半日・時間休は「出勤」と両方入れる。'));
-  kvRow('出勤区分', sk);
+  if (!compact) kvRow('出勤区分', sk);
   kvRow('出張', j.shucchou);
   kvRow('行事', j.gyouji);
   kvRow('日直', j.nichoku);
@@ -5584,6 +5591,7 @@ function renderTodaySetup(root, date, j, dd) {
   }
   root.appendChild(s2);
 
+  if (!compact) {
   /* 2.5 タスクに取りかかる前の確認先（2026-10-01）。Gmail の前日分処理 → コドモン（保育園日記）の確認 → kintone の受領文書の処理 */
   var sm = tdySec('メール・コドモン・受領文書', 'letter');
   var mw = el('div', 'tdy-chips');
@@ -5633,6 +5641,8 @@ function renderTodaySetup(root, date, j, dd) {
       lw.appendChild(a);
     });
     if (lw.children.length) { s4.appendChild(lw); root.appendChild(s4); }
+  }
+
   }
 
   /* 5. セットアップ済 */
@@ -5744,22 +5754,43 @@ function renderTodayClose(root, date, j, dd) {
 }
 
 /* --------------------------------------------------------------- 一覧（2026-12-02）
-   日ごとの セットアップ済／クローズ済 を月単位で並べ、押すとその日の Setup / Close を開く。
+   日ごとの セットアップ済／クローズ済 を月単位で並べ、押すとその場に1日の中身を開く。
    クローズし忘れた日をまとめて片付けるための入口。読むのは getJournalMonth（Journal タブと同じキャッシュ jrMonths）。
-   開いた日で完了を押したあと「← 一覧へ」で戻る。 */
+   中身を見ながらセットアップ・クローズの完了まで押せる（2026-12-03）。 */
 function openTodayList() {
   state.todayView = 'list';
-  state.todayFrom = null;
-  Object.keys(state.jrMonths || {}).forEach(function (m) { delete state.jrMonths[m]; });   /* 戻るたびに Notion から取り直す */
+  state.tlOpen = null;
+  Object.keys(state.jrMonths || {}).forEach(function (m) { delete state.jrMonths[m]; });   /* 開くたびに Notion から取り直す */
   withTransition(renderTodayTab);
 }
-function openTodayDay(date, view) {
-  state.selectedDate = date;
-  state.todayView = view;
-  state.todayFrom = 'list';
-  ensureDay(date);
-  window.scrollTo(0, 0);
-  withTransition(renderTodayTab);
+/* 行を押すと、その下に1日の中身を開く／閉じる */
+function toggleTodayRow(date) {
+  var open = state.tlOpen !== date;
+  state.tlOpen = open ? date : null;
+  if (open && state.days[date] && state.days[date].error) delete state.days[date];   /* 失敗していたら読み直す */
+  renderTodayTab();
+  var row = open && $('.tl-item.open');
+  if (row) row.scrollIntoView({ block: 'start' });
+}
+/* 開いた中身: その日の日記 → 授業・行事 → セットアップ完了 → 実績・出勤区分・部活 → クローズ */
+function todayListPanel(r) {
+  var box = el('div', 'tl-panel');
+  ensureDay(r.date);
+  var dd = dayData(r.date), j = dd.journal;
+  if (!j) {
+    box.appendChild(el('p', 'none', dd.error ? ('この日を読めません: ' + dd.error)
+      : (dd.loading ? '読み込み中…' : 'この日の Daily Journaling ページが見つかりません')));
+    return box;
+  }
+  var dj = tdySec('この日の日記', 'book');
+  if ((r.text || '').trim()) dj.appendChild(jrEntry(r));
+  else dj.appendChild(el('p', 'none', '日記はまだありません'));
+  box.appendChild(dj);
+  box.appendChild(el('h3', 'tl-part', '朝のセットアップ'));
+  renderTodaySetup(box, r.date, j, dd, true);
+  box.appendChild(el('h3', 'tl-part', '夜のクローズ'));
+  renderTodayClose(box, r.date, j, dd);
+  return box;
 }
 function renderTodayList(root) {
   var today = realToday();
@@ -5779,6 +5810,7 @@ function renderTodayList(root) {
   nav.addEventListener('click', function (e) {
     var b = e.target.closest('button[data-n]');
     if (!b || b.disabled) return;
+    state.tlOpen = null;
     state.tlYm = b.dataset.n === '0' ? today.slice(0, 7) : addMonthsYm(ym, +b.dataset.n);
     withTransition(renderTodayTab);
   });
@@ -5796,14 +5828,16 @@ function renderTodayList(root) {
     root.appendChild(el('div', 'stateband', '読み込み中…'));
     if (recs === undefined) {
       state.jrMonths[ym] = null;
-      Store.getJournalMonth(ym, function (res) {
-        state.jrMonths[ym] = res || [];
-        if (state.mode === 'today' && state.todayView === 'list') renderTodayTab();
-      }, function () {
-        delete state.jrMonths[ym];
-        if (state.mode !== 'today' || state.todayView !== 'list') return;
-        root.textContent = '';
-        root.appendChild(el('div', 'stateband', '取得に失敗しました。一覧をもう一度開いてください'));
+      Store.flush(function () {
+        Store.getJournalMonth(ym, function (res) {
+          state.jrMonths[ym] = res || [];
+          if (state.mode === 'today' && state.todayView === 'list') renderTodayTab();
+        }, function () {
+          delete state.jrMonths[ym];
+          if (state.mode !== 'today' || state.todayView !== 'list') return;
+          root.textContent = '';
+          root.appendChild(el('div', 'stateband', '取得に失敗しました。一覧をもう一度開いてください'));
+        });
       });
     }
     return;
@@ -5827,25 +5861,28 @@ function renderTodayList(root) {
   sum.appendChild(el('b', needS ? 'warn' : null, 'セットアップ未 ' + needS + '日'));
   root.appendChild(sum);
 
-  var shown = onlyOpen ? days.filter(function (r) { return !r.setupDone || !r.closeDone; }) : days;
+  var shown = onlyOpen ? days.filter(function (r) { return !r.setupDone || !r.closeDone || r.date === state.tlOpen; }) : days;
   if (!shown.length) {
     root.appendChild(el('div', 'stateband', onlyOpen ? 'この月は全部済んでいます ✓' : 'この月の日記ページはありません'));
     return;
   }
   var list = el('div', 'tl-list');
   shown.forEach(function (r) {
-    var row = el('div', 'tl-row' + (r.date === today ? ' today' : ''));
-    var dt = el('span', 'tl-date', mdw(r.date));
-    row.appendChild(dt);
-    var wk = el('span', 'tl-shukkin', (r.shukkin || []).join('・') || '—');
-    row.appendChild(wk);
-    [['setup', 'セットアップ', r.setupDone], ['close', 'クローズ', r.closeDone]].forEach(function (x) {
-      var b = el('button', 'tl-btn' + (x[2] ? ' done' : ''), (x[2] ? '✓ ' : '') + x[1]);
-      b.type = 'button';
-      b.addEventListener('click', function () { openTodayDay(r.date, x[0]); });
-      row.appendChild(b);
+    var open = state.tlOpen === r.date;
+    var item = el('div', 'tl-item' + (open ? ' open' : '') + (r.date === today ? ' today' : ''));
+    var row = el('button', 'tl-row');
+    row.type = 'button';
+    row.setAttribute('aria-expanded', String(open));
+    row.appendChild(el('span', 'tl-caret', open ? '▾' : '▸'));
+    row.appendChild(el('span', 'tl-date', mdw(r.date)));
+    row.appendChild(el('span', 'tl-shukkin', (r.shukkin || []).join('・') || '—'));
+    [['セットアップ', r.setupDone], ['クローズ', r.closeDone]].forEach(function (x) {
+      row.appendChild(el('span', 'tl-btn' + (x[1] ? ' done' : ''), (x[1] ? '✓ ' : '') + x[0]));
     });
-    list.appendChild(row);
+    row.addEventListener('click', function () { toggleTodayRow(r.date); });
+    item.appendChild(row);
+    if (open) item.appendChild(todayListPanel(r));
+    list.appendChild(item);
   });
   root.appendChild(list);
 }
@@ -9010,7 +9047,7 @@ $('#tabs').addEventListener('click', function (e) {
      「今どっちを開くか」を毎回考えさせないためで、上のセグメントでいつでも切り替えられる */
   if (state.mode === 'today') {
     if (!state.selectedDate) state.selectedDate = realToday();
-    state.todayFrom = null;
+    state.tlOpen = null;
     state.todayView = (new Date().getHours() >= 13) ? 'close' : 'setup';
   }
   if (state.mode === 'project') { state.projects = null; state.projectBodies = {}; state.projectDetail = {}; state.pjAddOpen = false; }  /* タブに入るたび Notion から取り直す */

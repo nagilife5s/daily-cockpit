@@ -750,9 +750,10 @@ function createApi(env) {
       assertYmd_(date, 'date');
       const lo = addDays_(date, -1), hi = addDays_(date, 1);
       await warmApiMode_();
-      const [schedRows, journalRows] = await Promise.all([
+      const [schedRows, journalRows, taskRows] = await Promise.all([
         queryAll_('nagi', { filter: dateRange_('日付', lo, hi), sorts: [{ property: '日付', direction: 'ascending' }] }),
-        queryAll_('journal', { filter: dateRange_('日付', lo, hi) })
+        queryAll_('journal', { filter: dateRange_('日付', lo, hi) }),
+        queryAll_('task', { filter: dateRange_('実施予定日', lo, hi) })   /* 過去の日の完了済みタスク（一覧の実績用） */
       ]);
       const schedule = schedRows.map(mapLesson_).filter(r => r && r.date === date);
       let journal = null;
@@ -760,7 +761,8 @@ function createApi(env) {
         const d = toJst_(propDateRaw_((pg.properties || {})['日付']));
         if (d && d.date === date) journal = mapJournal_(pg);
       });
-      return { date, schedule, journal, relationTitles: await relationTitles_(collectRelIds_(schedule)) };
+      const tasks = taskRows.map(mapTask_).filter(t => t.date === date);
+      return { date, schedule, journal, tasks, relationTitles: await relationTitles_(collectRelIds_(schedule)) };
     },
 
     async getMonth(ym) {

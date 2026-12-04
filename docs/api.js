@@ -16,26 +16,68 @@
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
 
-  function getKey(force) {
-    var k = force ? null : lsGet('dc.key');
-    if (!k) {
-      k = window.prompt(force ? '合言葉が違うようです。もう一度入力してください' : 'daily-cockpit の合言葉を入力してください');
-      if (k) lsSet('dc.key', k.trim());
-    }
-    return k ? k.trim() : '';
+  var asking = null;   /* 入力欄は1つだけ。同時に走る通信は同じ答えを待つ */
+
+  /* window.prompt は使えないブラウザ（Orca の内蔵ブラウザなど）があるので、入力欄をページ内に出す */
+  function askKey(message) {
+    if (asking) return asking;
+    asking = new Promise(function (resolve, reject) {
+      var wrap = document.createElement('div');
+      wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.5)';
+      wrap.innerHTML =
+        '<form role="dialog" aria-modal="true" aria-labelledby="dcKeyLabel" style="width:100%;max-width:360px;padding:20px;border-radius:12px;background:#fff;color:#222;box-shadow:0 10px 40px rgba(0,0,0,.3)">' +
+          '<label id="dcKeyLabel" for="dcKeyInput" style="display:block;margin-bottom:12px;font-size:15px"></label>' +
+          '<input id="dcKeyInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" style="box-sizing:border-box;width:100%;padding:10px;font-size:16px;border:1px solid #bbb;border-radius:8px;background:#fff;color:#222">' +
+          '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">' +
+            '<button type="button" data-cancel style="padding:8px 14px;border:1px solid #bbb;border-radius:8px;background:#fff;color:#222;cursor:pointer">キャンセル</button>' +
+            '<button type="submit" style="padding:8px 18px;border:0;border-radius:8px;background:#2B333C;color:#fff;cursor:pointer">OK</button>' +
+          '</div>' +
+        '</form>';
+      wrap.querySelector('label').textContent = message;
+      var input = wrap.querySelector('input');
+      function close() { wrap.remove(); asking = null; }
+      function cancel() { close(); reject(new Error('合言葉が入力されていません。再読み込みしてください')); }
+      wrap.querySelector('form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var k = input.value.trim();
+        if (!k) { input.focus(); return; }
+        lsSet('dc.key', k);
+        close();
+        resolve(k);
+      });
+      wrap.querySelector('[data-cancel]').addEventListener('click', cancel);
+      wrap.addEventListener('keydown', function (e) {
+        e.stopPropagation();   /* 画面側のキー操作（矢印で日付移動など）に渡さない */
+        if (e.key === 'Escape' && !e.isComposing) cancel();
+      });
+      document.body.appendChild(wrap);
+      input.focus();
+    });
+    return asking;
+  }
+
+  function getKey(retried) {
+    var k = (lsGet('dc.key') || '').trim();
+    if (k) return Promise.resolve(k);
+    return askKey(retried ? '合言葉が違うようです。もう一度入力してください' : 'daily-cockpit の合言葉を入力してください');
   }
 
   function call(fn, args, retried) {
     var base = lsGet('dc.apiBase') || API_BASE;
-    return fetch(base + '/api/' + fn, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Cockpit-Key': encodeURIComponent(getKey(retried))  /* 日本語の合言葉でも送れるように */ },
-      body: JSON.stringify({ args: args })
-    }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (js) {
-        if (res.status === 401 && !retried) { lsSet('dc.key', null); return call(fn, args, true); }
-        if (!res.ok) throw new Error(js.error || ('通信エラー (' + res.status + ')'));
-        return js.result;
+    return getKey(retried).then(function (key) {
+      return fetch(base + '/api/' + fn, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Cockpit-Key': encodeURIComponent(key)  /* 日本語の合言葉でも送れるように */ },
+        body: JSON.stringify({ args: args })
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (js) {
+          if (res.status === 401 && !retried) {
+            if (lsGet('dc.key') === key) lsSet('dc.key', null);   /* 入れ直した新しい合言葉は消さない */
+            return call(fn, args, true);
+          }
+          if (!res.ok) throw new Error(js.error || ('通信エラー (' + res.status + ')'));
+          return js.result;
+        });
       });
     });
   }

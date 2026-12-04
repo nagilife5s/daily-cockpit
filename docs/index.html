@@ -426,6 +426,14 @@ dcApplyLook();
     overflow: hidden; overflow-wrap: anywhere;
   }
   .daystrip .ds span.none { color: var(--ink-3); }
+  /* 2026-12-04: 長い連絡が読めない（ホバーはタッチで効かない）ので、押すと全文を開く。改行もそのまま出す */
+  .daystrip { grid-auto-flow: row dense; }
+  .daystrip .ds span:not(.hicon) { white-space: pre-line; }
+  .daystrip .ds.can { cursor: pointer; }
+  .daystrip .ds .ds-more[hidden] { display: none; }
+  .daystrip .ds .ds-more { font-style: normal; flex: none; align-self: flex-end; font-size: 10px; font-weight: 600; color: var(--c-events); white-space: nowrap; }
+  .daystrip .ds.full { grid-column: 1 / -1; }
+  .daystrip .ds.full span:not(.hicon) { display: block; -webkit-line-clamp: none; line-clamp: none; max-height: none; overflow: visible; }
   @media (max-width: 700px) {
     .daystrip { grid-template-columns: 1fr; gap: 6px; }
     /* SP は1列で横幅があるので、給食も切らずに全文出す（従来どおり） */
@@ -3241,6 +3249,7 @@ var state = {
   setupTaskView: 'adjust',   /* Setup の中のタスク欄のビュー（2026-09-29）。朝は調整から入る */   /* タスクタブ内のビュー: today | adjust | all */
   /* Today タブ内のビュー: setup（朝）| close（夜）。タブに入るたび時刻で既定を選び直す（2026-09-18） */
   todayView: 'setup',
+  dsOpen: {},          /* Main の日直・連絡・給食の帯で全文を開いている項目（2026-12-04） */
   tlOpen: null,        /* 一覧で中身を開いている日 */
   tlYm: null,          /* 一覧の表示月 'YYYY-MM' */
   weekStart: null,
@@ -4526,8 +4535,25 @@ function renderDayStrip(pane, date) {
     var d = el('div', 'ds');
     d.appendChild(iconSpan(pair[2]));
     d.appendChild(el('b', null, pair[0]));
-    d.appendChild(el('span', pair[1] ? null : 'none', pair[1] || (dd.loading ? '…' : '—')));
-    if (pair[1]) d.title = pair[0] + '：' + pair[1];   /* 2行に収まらない分はホバーで読む */
+    var v = el('span', pair[1] ? null : 'none', pair[1] || (dd.loading ? '…' : '—'));
+    d.appendChild(v);
+    if (pair[1]) {
+      /* 2行に収まらない分は、押すと全文を開く（帯をぶち抜きの1行にする）。開いた状態は1分ごとの読み直しでも保つ */
+      var open = !!state.dsOpen[pair[0]];
+      if (open) d.classList.add('full');
+      var more = el('em', 'ds-more', open ? '閉じる ▴' : '全文 ▾');
+      more.hidden = true;
+      d.appendChild(more);
+      var label = pair[0];
+      d.addEventListener('click', function () {
+        if (!d.classList.contains('can')) return;
+        state.dsOpen[label] = !state.dsOpen[label];
+        renderDayStrip(pane, date);
+      });
+      requestAnimationFrame(function () {   /* 表示中のときだけ測れる（display:none の中は高さ 0） */
+        if (open || v.scrollHeight > v.clientHeight + 1) { d.classList.add('can'); more.hidden = false; }
+      });
+    }
     strip.appendChild(d);
   });
 }

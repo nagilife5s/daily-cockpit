@@ -418,26 +418,18 @@ dcApplyLook();
     padding: 5px 12px; display: flex; align-items: baseline; gap: 8px; min-width: 0;
   }
   .daystrip .ds b { font-size: var(--fs-xs); color: var(--ink-3); font-weight: 600; letter-spacing: .05em; flex: none; }
-  /* 値は2行まで折り返し、あふれたら「…」（全文は title＝ホバーで出す。本人判断 2026-09-11） */
+  /* 2026-12-04: 3つとも常に全文（以前は2行で切り、ホバーで全文。タッチで読めなかった）。
+     PC は1段目に 日直｜給食、2段目に 連絡 を横幅いっぱいで出す（長い連絡を細い列に押し込まない）。改行はそのまま */
   .daystrip .ds span:not(.hicon) {
     font-size: var(--fs-sm); line-height: 1.45; flex: 1 1 auto; min-width: 0;
-    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
-    max-height: 2.95em;                    /* clamp が効かない環境でも2行で頭打ちにする保険 */
-    overflow: hidden; overflow-wrap: anywhere;
+    white-space: pre-line; overflow-wrap: anywhere;
   }
   .daystrip .ds span.none { color: var(--ink-3); }
-  /* 2026-12-04: 長い連絡が読めない（ホバーはタッチで効かない）ので、押すと全文を開く。改行もそのまま出す */
-  .daystrip { grid-auto-flow: row dense; }
-  .daystrip .ds span:not(.hicon) { white-space: pre-line; }
-  .daystrip .ds.can { cursor: pointer; }
-  .daystrip .ds .ds-more[hidden] { display: none; }
-  .daystrip .ds .ds-more { font-style: normal; flex: none; align-self: flex-end; font-size: 10px; font-weight: 600; color: var(--c-events); white-space: nowrap; }
-  .daystrip .ds.full { grid-column: 1 / -1; }
-  .daystrip .ds.full span:not(.hicon) { display: block; -webkit-line-clamp: none; line-clamp: none; max-height: none; overflow: visible; }
+  .daystrip { grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); }
+  .daystrip .ds.k-renraku { grid-column: 1 / -1; grid-row: 2; }
   @media (max-width: 700px) {
     .daystrip { grid-template-columns: 1fr; gap: 6px; }
-    /* SP は1列で横幅があるので、給食も切らずに全文出す（従来どおり） */
-    .daystrip .ds span:not(.hicon) { display: block; -webkit-line-clamp: none; line-clamp: none; max-height: none; overflow: visible; }
+    .daystrip .ds.k-renraku { grid-row: auto; }   /* SP は 日直→連絡→給食 の順に縦並び */
   }
 
   /* ---------- セクション見出し ---------- */
@@ -3249,7 +3241,6 @@ var state = {
   setupTaskView: 'adjust',   /* Setup の中のタスク欄のビュー（2026-09-29）。朝は調整から入る */   /* タスクタブ内のビュー: today | adjust | all */
   /* Today タブ内のビュー: setup（朝）| close（夜）。タブに入るたび時刻で既定を選び直す（2026-09-18） */
   todayView: 'setup',
-  dsOpen: {},          /* Main の日直・連絡・給食の帯で全文を開いている項目（2026-12-04） */
   tlOpen: null,        /* 一覧で中身を開いている日 */
   tlYm: null,          /* 一覧の表示月 'YYYY-MM' */
   weekStart: null,
@@ -4531,29 +4522,11 @@ function renderDayStrip(pane, date) {
   strip.textContent = '';
   var dd = dayData(date);
   var j = dd.journal;
-  [['日直', j && j.nichoku, 'bell'], ['連絡', j && j.renraku, 'letter'], ['給食', j && j.kyushoku, 'plate']].forEach(function (pair) {
-    var d = el('div', 'ds');
+  [['日直', j && j.nichoku, 'bell', 'nichoku'], ['連絡', j && j.renraku, 'letter', 'renraku'], ['給食', j && j.kyushoku, 'plate', 'kyushoku']].forEach(function (pair) {
+    var d = el('div', 'ds k-' + pair[3]);
     d.appendChild(iconSpan(pair[2]));
     d.appendChild(el('b', null, pair[0]));
-    var v = el('span', pair[1] ? null : 'none', pair[1] || (dd.loading ? '…' : '—'));
-    d.appendChild(v);
-    if (pair[1]) {
-      /* 2行に収まらない分は、押すと全文を開く（帯をぶち抜きの1行にする）。開いた状態は1分ごとの読み直しでも保つ */
-      var open = !!state.dsOpen[pair[0]];
-      if (open) d.classList.add('full');
-      var more = el('em', 'ds-more', open ? '閉じる ▴' : '全文 ▾');
-      more.hidden = true;
-      d.appendChild(more);
-      var label = pair[0];
-      d.addEventListener('click', function () {
-        if (!d.classList.contains('can')) return;
-        state.dsOpen[label] = !state.dsOpen[label];
-        renderDayStrip(pane, date);
-      });
-      requestAnimationFrame(function () {   /* 表示中のときだけ測れる（display:none の中は高さ 0） */
-        if (open || v.scrollHeight > v.clientHeight + 1) { d.classList.add('can'); more.hidden = false; }
-      });
-    }
+    d.appendChild(el('span', pair[1] ? null : 'none', pair[1] || (dd.loading ? '…' : '—')));
     strip.appendChild(d);
   });
 }

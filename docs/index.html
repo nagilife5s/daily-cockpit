@@ -1446,6 +1446,9 @@ dcApplyLook();
   .titem .meta .due { color: var(--c-leave); font-weight: 600; }
   .titem.done { opacity: .5; }
   .titem.done .tn { text-decoration: line-through; color: var(--ink-3); }
+  /* 押した直後の目印（2026-12-08）。全体の描き直しは次の描画のあと。押した行だけ先に変える */
+  .titem.pending { opacity: .4; pointer-events: none; transition: opacity .12s; }
+  .titem.pending.moved .tn { text-decoration: line-through; color: var(--ink-3); }
   .titem.doing { border-left: 3px solid var(--c-events); }
   .titem.doing .tn { font-weight: 700; }
   .titem.paused { border-left: 3px dashed var(--c-trip); }
@@ -3457,20 +3460,27 @@ function dayData(date) {
 }
 /* 週外の日を1日ぶんだけ取りに行く。取得済み・取得中・失敗済みは触らない
    （失敗の再試行は週の取り直し＝reloadWeek でキャッシュごと捨ててから） */
-function ensureDay(date) {
-  if (!date || dayInWeek(date) || state.days[date]) return;
-  state.days[date] = { schedule: [], journal: null, loading: true, error: '' };
+function ensureDay(date, quiet) {
+  if (!date || dayInWeek(date)) return;
+  var prev = state.days[date];
+  if (prev && !(quiet && !prev.loading)) return;
+  /* quiet（2026-12-08）: 取得済みの中身を出したまま取り直す。失敗しても前の中身を残す */
+  if (!prev) state.days[date] = { schedule: [], journal: null, loading: true, error: '' };
   Store.getDay(date, function (payload) {
+    if (quiet && state.days[date] !== prev) return;   /* その間に捨てられた・取り直された */
     state.days[date] = { schedule: payload.schedule || [], journal: payload.journal || null, tasks: payload.tasks || [],
                          loading: false, error: '' };
     var rt = payload.relationTitles;
     if (rt) Object.keys(rt).forEach(function (k) { state.relationTitles[k] = rt[k]; });
+    if (quiet && (quietBusy() || JSON.stringify([prev.schedule, prev.journal, prev.tasks]) ===
+                  JSON.stringify([state.days[date].schedule, state.days[date].journal, state.days[date].tasks]))) return;   /* 変わらない・入力中なら描かない */
     if (state.mode === 'today' && (state.todayView === 'list' ? state.tlOpen : state.selectedDate) === date) { withTransition(renderTodayTab); return; }
     if (state.selectedDate === date && state.mode === 'week') withTransition(function () {
       renderDayPane();
       if (state.gridMode === 'day') renderGrid();
     });
   }, function (err) {
+    if (quiet) return;
     state.days[date] = { schedule: [], journal: null, loading: false,
                          error: (err && err.message) ? String(err.message) : '取得に失敗しました' };
     if (state.mode === 'today' && (state.todayView === 'list' ? state.tlOpen : state.selectedDate) === date) { renderTodayTab(); return; }
@@ -4597,20 +4607,50 @@ function realToday() { return MOCK_TODAY || jstTodayString(); }
 function todayStr() { return realToday(); }
 /* 実施予定日の付け替え（今日へ・今日・明日・📅）。日付のみで書くので、
    もし校時割り当ての時刻が付いていた場合は消える（README §10 で割り切り済み） */
-function setTaskDate(t, d) {
+function setTaskDate(t, d, soon) {
+  t = liveTask(t);
   var snap = taskSnap(t);
   t.date = d;
   t.period = null; t.time = null;       /* 日付のみで書くのでコマ割り当ての時刻は消える */
   syncWeekTask(t);
   Store.updateTask(t.id, { date: d });
-  rerenderTasks();
+  if (soon) rerenderTasksSoon(); else rerenderTasks();
   showToast('「' + t.name + '」を' + (d ? mdw(d) : '日付なし') + 'に移しました' + ((snap.period || snap.time) ? '（コマは外れました）' : ''),
             function () { restoreTask(t, snap); });
 }
+/* 画面の行が掴んでいる task は、週の読み直しで古いオブジェクトになっていることがある（2026-12-08。
+   古い方を書き換えても描き直しの元 DUMMY_TASKS は変わらず、行が消えない）。操作の入口で、今の同じ id のものに差し替える */
+function liveTask(t) {
+  if (!t) return t;
+  for (var i = 0; i < DUMMY_TASKS.length; i++) if (DUMMY_TASKS[i].id === t.id) return DUMMY_TASKS[i];
+  return t;
+}
+var rerenderSoonPending = false, rerenderSoonAfter = [];
 function rerenderTasks() {
+  rerenderSoonPending = false;                /* 予約済みの描き直しはこれで済む */
   var mode = $('#shell').dataset.mode;
   if (mode === 'today') renderTodayTab();     /* Setup の中のタスク管理（2026-09-29） */
   else refresh();
+  var after = rerenderSoonAfter; rerenderSoonAfter = [];
+  after.forEach(function (fn) { fn(); });
+}
+/* 押した直後は押した行だけ変え（markRowPending）、全体の描き直しは次の描画のあとに回す（2026-12-08）。
+   続けて押しても描き直しは1回。after は描き直しのあとに呼ぶ（ゲージの演出など） */
+function rerenderTasksSoon(after) {
+  if (after) rerenderSoonAfter.push(after);
+  if (rerenderSoonPending) return;
+  rerenderSoonPending = true;
+  var run = function () { if (rerenderSoonPending) rerenderTasks(); };
+  requestAnimationFrame(function () { setTimeout(run, 0); });
+  setTimeout(run, 200);                       /* 裏のタブなどで rAF が止まっていても描く */
+}
+/* 押した行の見た目だけ先に変え、行の中のボタンを止める。二度押しは false（呼び出し側は何もしない） */
+function markRowPending(row, cls) {
+  if (!row || row.classList.contains('pending')) return false;
+  row.classList.add('pending');
+  if (cls) row.classList.add(cls);
+  $all('button, input, select', row).forEach(function (n) { n.disabled = true; });
+  return true;
 }
 
 /* ---- 時間記録（GTDエージェントのフィードバック元データ。正確さ優先） ----
@@ -4641,9 +4681,9 @@ function settleSession(t) {   /* 進行中の経過を累積に確定する */
 }
 /* ▶開始: セッション開始（Notion の専用列）に今を書く。⏸中断・✅完了: 経過を累積に足して列を空にする。
    Notion 側の 開始日時/終了日時 は触らない（README §5） */
-function startTask(t)  { t.status = 'In Progress'; t.startedAt = Date.now(); syncWeekTask(t);
+function startTask(t)  { t = liveTask(t); t.status = 'In Progress'; t.startedAt = Date.now(); syncWeekTask(t);
                          Store.updateTask(t.id, { status: 'In Progress', sessionStart: jstIso(t.startedAt) }); rerenderTasks(); }
-function pauseTask(t)  { settleSession(t); t.status = '中断'; syncWeekTask(t);
+function pauseTask(t)  { t = liveTask(t); settleSession(t); t.status = '中断'; syncWeekTask(t);
                          Store.updateTask(t.id, { status: '中断', spentMin: t.spentMin || 0, sessionStart: null }); rerenderTasks(); }
 
 /* ==== Journey: 今日の進捗ゲージと完了の演出（2026-10-23） ==== */
@@ -4789,8 +4829,9 @@ function celebrate(t, aw) {
   if (g) { g.classList.remove('pulse'); void g.offsetWidth; g.classList.add('pulse'); }
 }
 
-function finishTask(t) { var snap = taskSnap(t); settleSession(t); t.status = 'Done'; syncWeekTask(t);
-                         Store.updateTask(t.id, { status: 'Done', spentMin: t.spentMin || 0, sessionStart: null }); var aw = awardExp(t); trackClear(t.date); rerenderTasks(); celebrate(t, aw);
+function finishTask(t, soon) { t = liveTask(t); var snap = taskSnap(t); settleSession(t); t.status = 'Done'; syncWeekTask(t);
+                         Store.updateTask(t.id, { status: 'Done', spentMin: t.spentMin || 0, sessionStart: null }); var aw = awardExp(t); trackClear(t.date);
+                         if (soon) rerenderTasksSoon(function () { celebrate(t, aw); }); else { rerenderTasks(); celebrate(t, aw); }
                          showToast('「' + t.name + '」を完了にしました', function () { restoreTask(t, snap); }); }
 
 /* ==== 取り消し（Undo）: 直前のタスク状態を控えておき、トーストから戻す ==== */
@@ -4832,6 +4873,7 @@ function syncWeekTask(t) {    /* 週グリッド用の写しを合わせる（�
   state.week.tasks = list;
 }
 function restoreTask(t, snap) {
+  t = liveTask(t);
   t.status = snap.status; t.date = snap.date; t.period = snap.period; t.time = snap.time || null; t.kind = snap.kind;
   t.spentMin = snap.spentMin; t.startedAt = snap.startedAt;
   if (snap.assignee) t.assignee = snap.assignee;
@@ -4896,9 +4938,13 @@ function taskItem(task, opts) {
   cb.title = '完了にする（✅完了）';
   cb.setAttribute('aria-label', '完了: ' + task.name);
   cb.addEventListener('change', function () {
-    if (cb.checked) finishTask(task);
-    else { task.status = 'Not Started';                      /* spentMin は消さない */
-           Store.updateTask(task.id, { status: 'Not Started' }); rerenderTasks(); }
+    var on = cb.checked;
+    if (!markRowPending(row, on ? 'done' : null)) { cb.checked = !on; return; }   /* 二度押しは無視 */
+    if (on) { finishTask(task, true); return; }
+    var t = liveTask(task);
+    t.status = 'Not Started';                                 /* spentMin は消さない */
+    row.classList.remove('done');
+    Store.updateTask(t.id, { status: 'Not Started' }); rerenderTasksSoon();
   });
   row.appendChild(cb);
 
@@ -4922,12 +4968,13 @@ function taskItem(task, opts) {
     var ki0 = KIND_LABEL[task.kind];
     if (ki0) sel.dataset.kind = ki0.k;
     sel.addEventListener('change', function () {
-      var snap = taskSnap(task);
-      task.kind = sel.value || null;
-      Store.updateTask(task.id, { kind: task.kind });
+      var t = liveTask(task);
+      var snap = taskSnap(t);
+      t.kind = sel.value || null;
+      Store.updateTask(t.id, { kind: t.kind });
       rerenderTasks();
-      var ki = KIND_LABEL[task.kind];
-      showToast('「' + task.name + '」の種別を' + (ki ? ki.label : '未分類') + 'にしました', function () { restoreTask(task, snap); });
+      var ki = KIND_LABEL[t.kind];
+      showToast('「' + t.name + '」の種別を' + (ki ? ki.label : '未分類') + 'にしました', function () { restoreTask(t, snap); });
     });
     row.appendChild(sel);
   }
@@ -4963,14 +5010,14 @@ function taskItem(task, opts) {
   }
   if (opts.adjust) {                                  /* 積み残し → 今日へ */
     var adj = el('button', 'act', '今日へ');
-    adj.addEventListener('click', function () { setTaskDate(task, todayStr()); });
+    adj.addEventListener('click', function () { if (markRowPending(row, 'moved')) setTaskDate(task, todayStr(), true); });
     row.appendChild(adj);
   }
   if (opts.assign) {                                  /* INBOX → 日付を与える */
     var b1 = el('button', 'act', '今日');
-    b1.addEventListener('click', function () { setTaskDate(task, todayStr()); });
+    b1.addEventListener('click', function () { if (markRowPending(row, 'moved')) setTaskDate(task, todayStr(), true); });
     var b2 = el('button', 'act', '明日');
-    b2.addEventListener('click', function () { setTaskDate(task, addDays(todayStr(), 1)); });
+    b2.addEventListener('click', function () { if (markRowPending(row, 'moved')) setTaskDate(task, addDays(todayStr(), 1), true); });
     row.appendChild(b1);
     row.appendChild(b2);
   }
@@ -5001,12 +5048,14 @@ function taskItem(task, opts) {
     asg.type = 'button';
     asg.title = isAi ? '自分で進める（Focus）に戻す' : 'AIに任せる（Autopilot）';
     asg.addEventListener('click', function () {
-      task.assignee = isAi ? '自分' : 'AI';
-      Store.updateTask(task.id, { assignee: task.assignee });
+      var t = liveTask(task);
+      t.assignee = isAi ? '自分' : 'AI';
+      Store.updateTask(t.id, { assignee: t.assignee });
       rerenderTasks();
-      showToast('「' + task.name + '」を ' + (isAi ? 'Focus' : 'Autopilot') + ' にしました', function () {
-        task.assignee = isAi ? 'AI' : '自分';
-        Store.updateTask(task.id, { assignee: task.assignee });
+      showToast('「' + t.name + '」を ' + (isAi ? 'Focus' : 'Autopilot') + ' にしました', function () {
+        t = liveTask(t);
+        t.assignee = isAi ? 'AI' : '自分';
+        Store.updateTask(t.id, { assignee: t.assignee });
         rerenderTasks();
       });
     });
@@ -5897,13 +5946,18 @@ function buildTaskView(root, view) {
     if (od.length) {
       var bulk = el('button', 'bulk', 'すべて今日へ');
       bulk.addEventListener('click', function () {
+        if (bulk.disabled) return;
+        od = overdueTasks();                          /* 描いたあとに週を読み直していても、今のタスクで数える（2026-12-08） */
+        if (!od.length) { rerenderTasks(); return; }
         if (!confirm('積み残し ' + od.length + ' 件の実施予定日を今日（' + mdw(td) + '）に移しますか？')) return;
+        bulk.disabled = true;
+        $all('.titem', bulk.closest('.tgroup') || root).forEach(function (r) { markRowPending(r, 'moved'); });
         var snaps = od.map(function (t) { return { t: t, snap: taskSnap(t) }; });
         od.forEach(function (t) { t.date = td; t.period = null; t.time = null; syncWeekTask(t); });
         Store.updateTasks(od.map(function (t) { return { id: t.id, patch: { date: td } }; }));   /* 1回の GAS 実行で */
-        rerenderTasks();
+        rerenderTasksSoon();
         showToast(od.length + '件を今日へ移しました', function () {
-          snaps.forEach(function (x) { var t = x.t, sn = x.snap; t.date = sn.date; t.period = sn.period; t.time = sn.time || null; syncWeekTask(t); });
+          snaps.forEach(function (x) { var t = x.t = liveTask(x.t), sn = x.snap; t.date = sn.date; t.period = sn.period; t.time = sn.time || null; syncWeekTask(t); });
           Store.updateTasks(snaps.map(function (x) { return { id: x.t.id, patch: { date: taskDateValue(x.t) } }; }));
           rerenderTasks();
         });
@@ -6311,6 +6365,7 @@ function periodTimeStr(p) {            /* '8:35' → '08:35'（ISO用にゼロ�
 }
 
 function assignTaskToSlot(t, day, p, lane, min) {
+  t = liveTask(t);
   var snap = taskSnap(t);
   t.date = day;
   if (min != null) { t.time = minToHm(min); t.period = periodAtMin(min); p = t.period; }   /* 時刻で置く（7:00 など） */
@@ -8912,38 +8967,94 @@ function withTransition(fn) {
 }
 
 var pendingFocus = null;   /* 月タブの日付クリック → 週タブでその日にフォーカスする */
-function loadWeek(weekStart) {
+/* 開き直した直後の待ちをなくす（2026-12-08）: 前回の週データを localStorage に置き、起動時はそれを即表示して裏で最新に替える。
+   置くのは表示に要る分（週 payload ＋ 全タスク ＋ プロジェクト名・リレーション名）だけ。版・週・形が違えば使わない。
+   書き込みの巻き戻り対策（writeEpoch / writeQueue）はそのまま。キャッシュ表示中に操作すれば、裏の応答は捨てて書き込み後に読み直す */
+var WEEK_CACHE_VER = 1;
+var WEEK_CACHE_MAX_AGE = 7 * 86400000;
+var weekIsReal = false;                       /* state.week が本物（取得済みかキャッシュ）か。スケルトン・失敗時は false */
+var loadSeq = 0;                              /* 新しい loadWeek が始まったら、古い読み込みの続き（待ち合わせ）を捨てる */
+function weekCacheKey() { return IS_GAS ? 'dc.weekCache' : 'dc.weekCache.mock'; }
+function saveWeekCache() {
+  if (!weekIsReal || state.loading || state.error || !state.week || state.week.weekStart !== state.weekStart) return;
+  if (state.weekStart !== mondayOf(realToday())) return;   /* 起動時に開くのは今週だけ。ほかの週を見ても上書きしない */
+  var w = state.week, wk = {};
+  Object.keys(w).forEach(function (k) { if (k !== 'allTasks' && k !== 'projectNames' && k !== 'relationTitles') wk[k] = w[k]; });
+  var s;
+  try {
+    s = JSON.stringify({ v: WEEK_CACHE_VER, savedAt: Date.now(), weekStart: state.weekStart, week: wk, tasks: DUMMY_TASKS,
+                         projectNames: state.projectNames || {}, relationTitles: state.relationTitles || {} });
+  } catch (e) { return; }
+  try { localStorage.setItem(weekCacheKey(), s); }
+  catch (e) { try { localStorage.removeItem(weekCacheKey()); } catch (e2) {} }   /* 容量超過: 古いのを残さず諦める */
+}
+function readWeekCache(ws) {
+  if (IS_GAS && !dcLs('dc.key')) return null;   /* 合言葉が無い端末では出さない */
+  var raw = dcLs(weekCacheKey());
+  if (!raw) return null;
+  try {
+    var c = JSON.parse(raw);
+    if (!c || c.v !== WEEK_CACHE_VER || c.weekStart !== ws || !(Date.now() - c.savedAt < WEEK_CACHE_MAX_AGE)) return null;
+    var w = c.week;
+    if (!w || w.weekStart !== ws || !Array.isArray(w.days) || !Array.isArray(w.schedule) || !Array.isArray(c.tasks)) throw new Error('bad');
+    return c;
+  } catch (e) { dcLsSet(weekCacheKey(), null); return null; }   /* 壊れている */
+}
+/* 画面の中身に効くところだけで比べる。同じなら差し替えない（行が掴んでいるタスクを古くしないため） */
+function weekSig(w, tasks, names) {
+  return JSON.stringify([w && w.schedule, w && w.journal, w && w.kokoroe, w && w.links, tasks, names]);
+}
+/* opts.cache: 前回のデータがあれば即表示して裏で読む（起動時）。opts.quiet: 今の画面を消さずに読み直す（タブに戻ったとき） */
+function loadWeek(weekStart, opts) {
+  opts = opts || {};
+  var seq = ++loadSeq;
+  var quiet = !!opts.quiet && weekIsReal && state.week && state.weekStart === weekStart && !state.loading && !state.error;
+  if (!quiet && opts.cache) {
+    var c = readWeekCache(weekStart);
+    if (c) {
+      try {
+        state.weekStart = weekStart;
+        state.week = c.week;
+        DUMMY_TASKS = c.tasks;
+        state.projectNames = c.projectNames || {};
+        state.relationTitles = c.relationTitles || {};
+        state.loading = false; state.error = false; state.errorMsg = '';
+        if (!state.selectedDate) state.selectedDate = initialViewDate();
+        weekIsReal = true;
+        refresh();
+        quiet = true;
+      } catch (e) {                            /* キャッシュで描けなければ捨てて普通に読む */
+        dcLsSet(weekCacheKey(), null);
+        weekIsReal = false;
+      }
+    }
+  }
   state.weekStart = weekStart;
-  state.loading = true;
-  state.error = false;
-  /* スケルトン: 空 week を仮置きして枠と日付を即描く。
-     week/selectedDate が null のまま描画に入ると mdw(null) で落ちる */
-  state.week = emptyWeek(weekStart);
-  /* ★週送りで表示日は動かさない（2026-09-18）。初回だけ今日に置く */
-  if (!state.selectedDate) state.selectedDate = initialViewDate();
-  refresh();
+  state.refreshing = quiet;
+  if (!quiet) {
+    state.loading = true;
+    state.error = false;
+    weekIsReal = false;
+    /* スケルトン: 空 week を仮置きして枠と日付を即描く。
+       week/selectedDate が null のまま描画に入ると mdw(null) で落ちる */
+    state.week = emptyWeek(weekStart);
+    /* ★週送りで表示日は動かさない（2026-09-18）。初回だけ今日に置く */
+    if (!state.selectedDate) state.selectedDate = initialViewDate();
+    refresh();
+  }
   var fetchWeek = function () {
+  if (seq !== loadSeq) return;
   var ep = writeEpoch;                         /* 読み込み中に書き込みが入ったら、この応答は古いので捨てて読み直す */
   Store.getWeek(weekStart, function (payload) {
-    if (payload.weekStart !== state.weekStart) return;   /* 連打で古い応答が来たら捨てる */
-    if (ep !== writeEpoch) { Store.flush(fetchWeek); return; }
-    checkWorkerVersion(payload);
-    state.week = payload;
-    /* GAS では週 payload に全タスク（未完了全部＋この週の完了分）が同梱される。
-       ダミーの器をそのまま実データに差し替える（タスクタブ・今日のタスク欄の元） */
-    if (payload.allTasks) DUMMY_TASKS = payload.allTasks;
-    state.projectNames = payload.projectNames || (IS_GAS ? {} : dummyProjectNames());
-    state.loading = false;
-    state.errorMsg = '';
-    lastLoadAt = Date.now();
-    state.relationTitles = payload.relationTitles || {};
-    /* 週を取り直しても表示日はそのまま（2026-09-18）。月タブからの pendingFocus だけが日を動かす */
-    if (pendingFocus) { state.selectedDate = pendingFocus; pendingFocus = null; }
-    if (!state.selectedDate) state.selectedDate = initialViewDate();
-    ensureDay(state.selectedDate);          /* 表示日が新しい週の外なら単日を取りに行く */
-    withTransition(refresh);
+    if (seq !== loadSeq || payload.weekStart !== state.weekStart) return;   /* 連打で古い応答が来たら捨てる */
+    applyWhenIdle(payload, ep);
   }, function (err) {
-    if (weekStart !== state.weekStart) return;
+    if (seq !== loadSeq || weekStart !== state.weekStart) return;
+    state.refreshing = false;
+    if (quiet) {                               /* 画面は前のまま。次の1分ごとの読み直しに任せる */
+      showToast('最新の内容を読めませんでした（前回の内容を表示中）' + ((err && err.message) ? '：' + err.message : ''));
+      return;
+    }
     state.loading = false;
     state.error = true;
     state.errorMsg = (err && err.message) ? String(err.message) : '';
@@ -8952,7 +9063,57 @@ function loadWeek(weekStart) {
     refresh();
   });
   };
+  /* 画面を消さない読み直しでは、入力中・ドラッグ中なら終わるまで待って差し替える */
+  var applyWhenIdle = function (payload, ep) {
+    if (seq !== loadSeq || payload.weekStart !== state.weekStart) return;
+    if (ep !== writeEpoch) { Store.flush(fetchWeek); return; }
+    if (quiet && quietBusy()) { setTimeout(function () { applyWhenIdle(payload, ep); }, 1000); return; }
+    checkWorkerVersion(payload);
+    var names = payload.projectNames || (IS_GAS ? {} : dummyProjectNames());
+    var tasks = payload.allTasks || DUMMY_TASKS;
+    var same = quiet && weekSig(state.week, DUMMY_TASKS, state.projectNames) === weekSig(payload, tasks, names);
+    if (!same) {
+      state.week = payload;
+      /* GAS では週 payload に全タスク（未完了全部＋この週の完了分）が同梱される。
+         ダミーの器をそのまま実データに差し替える（タスクタブ・今日のタスク欄の元） */
+      if (payload.allTasks) DUMMY_TASKS = payload.allTasks;
+      state.projectNames = names;
+    }
+    state.relationTitles = payload.relationTitles || {};
+    state.loading = false;
+    state.refreshing = false;
+    state.errorMsg = '';
+    weekIsReal = true;
+    lastLoadAt = Date.now();
+    /* 週を取り直しても表示日はそのまま（2026-09-18）。月タブからの pendingFocus だけが日を動かす */
+    if (pendingFocus) { state.selectedDate = pendingFocus; pendingFocus = null; same = false; }
+    if (!state.selectedDate) state.selectedDate = initialViewDate();
+    if (quiet) refreshAsideQuietly();
+    ensureDay(state.selectedDate);          /* 表示日が新しい週の外なら単日を取りに行く */
+    if (!quiet) withTransition(refresh);
+    else if (!same) refresh();
+    saveWeekCache();
+  };
   Store.flush(fetchWeek);                      /* 書き込み中なら終わるのを待ってから読む */
+}
+/* 画面を消さない読み直しのついでに、週の外の日・学校全体も、表示を残したまま取り直す */
+function refreshAsideQuietly() {
+  var old = state.days, keep = {};
+  [state.selectedDate, state.tlOpen].forEach(function (d) {
+    if (d && old[d] && !old[d].loading && !old[d].error) keep[d] = old[d];
+  });
+  state.days = keep;
+  Object.keys(keep).forEach(function (d) { ensureDay(d, true); });
+  if (state.mode === 'week' && state.gridMode === 'school' && state.schoolWide) {
+    var ws = state.schoolWide.weekStart;
+    Store.getSchoolWide(ws, function (payload) {
+      if (!state.schoolWide || state.schoolWide.weekStart !== ws || ws !== mondayOf(state.selectedDate)) return;
+      state.schoolWide = payload;
+      if (!quietBusy()) renderSchoolWideBoth();
+    }, hush);
+  } else {
+    state.schoolWide = null;                   /* 次に学校全体を開いたときに取り直す */
+  }
 }
 var lastLoadAt = 0;
 /* 画面を開いたまま、Claude などが Notion 側でタスクを完了にしたのを拾う（2026-11-26 本人要望）。
@@ -8963,24 +9124,29 @@ function quietBusy() {
   if (pickerEl || document.querySelector('.dragging, .drag-card')) return true;
   var a = document.activeElement;
   if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return true;
+  if ($all('.quickadd input').some(function (i) { return i.value; })) return true;   /* 入力途中のタスク名を消さない */
   return false;
 }
 function silentReloadWeek() {
-  if (document.visibilityState !== 'visible' || !state.weekStart || state.loading || state.error) return;
+  if (document.visibilityState !== 'visible' || !state.weekStart || state.loading || state.error || state.refreshing) return;
   if (state.mode !== 'week' && state.mode !== 'today') return;
   if (Date.now() - lastLoadAt < SILENT_RELOAD_MS - 5000 || quietBusy()) return;
   var ws = state.weekStart, ep = writeEpoch;
   lastLoadAt = Date.now();                     /* 応答待ちの間に二重に走らないように先に進める */
   Store.flush(function () {
     Store.getWeek(ws, function (payload) {
-      if (payload.weekStart !== state.weekStart || ep !== writeEpoch || quietBusy()) return;   /* 間に操作が入ったら捨てる */
-      var before = JSON.stringify([state.week && state.week.schedule, DUMMY_TASKS]);
-      var after = JSON.stringify([payload.schedule, payload.allTasks || DUMMY_TASKS]);
+      if (payload.weekStart !== state.weekStart || ep !== writeEpoch || quietBusy() || state.refreshing) return;   /* 間に操作が入ったら捨てる */
+      var tasks = payload.allTasks || DUMMY_TASKS;
+      var names = payload.projectNames || state.projectNames;
+      state.relationTitles = payload.relationTitles || state.relationTitles;
+      /* ★中身が同じなら差し替えない（2026-12-08）。差し替えて描き直さないと、画面の行が古いタスクを掴んだままになり、
+         次の「今日」「完了」などが画面に出なかった（Notion への書き込みは行く） */
+      if (weekSig(state.week, DUMMY_TASKS, state.projectNames) === weekSig(payload, tasks, names)) return;
       state.week = payload;
       if (payload.allTasks) DUMMY_TASKS = payload.allTasks;
-      state.projectNames = payload.projectNames || state.projectNames;
-      state.relationTitles = payload.relationTitles || state.relationTitles;
-      if (before !== after) rerenderTasks();
+      state.projectNames = names;
+      rerenderTasks();
+      saveWeekCache();
     }, function () { /* 失敗は黙って次の回に */ });
   });
 }
@@ -9022,8 +9188,13 @@ function verifyPlacement(t, exp) {
 
 /* 画面に戻ってきたら取り直す（ホーム画面追加のスマホには更新ボタンが無い） */
 document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState !== 'visible' || !state.weekStart) return;
-  if (Date.now() - lastLoadAt > 60000) { state.schoolWide = null; reloadWeek(); }
+  if (document.visibilityState !== 'visible') { saveWeekCache(); return; }   /* 離れるときに今の画面（楽観更新込み）を残す */
+  if (!state.weekStart) return;
+  if (Date.now() - lastLoadAt > 60000 && !state.refreshing && !state.loading) {
+    /* 画面を消さず（スケルトン・読み込み中にせず）に読み直す（2026-12-08）。失敗表示中だけは従来どおり */
+    if (weekIsReal && !state.error) loadWeek(state.weekStart, { quiet: true });
+    else { state.schoolWide = null; reloadWeek(); }
+  }
   loadChecks(state.mode === 'check');   /* Check の件数（ホーム画面のバッジも）を今に合わせる */   /* 週外の日のキャッシュも捨てる（2026-09-18） */
 });
 
@@ -9299,7 +9470,8 @@ syncKindFilterUI();
 
 /* 起動 */
 injectIcons();
-loadWeek(mondayOf(MOCK_TODAY || jstTodayString()));
+window.addEventListener('pagehide', saveWeekCache);
+loadWeek(mondayOf(MOCK_TODAY || jstTodayString()), { cache: true });   /* 前回の週があれば即表示して裏で最新に（2026-12-08） */
 </script>
 </body>
 </html>

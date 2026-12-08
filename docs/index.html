@@ -1763,6 +1763,20 @@ dcApplyLook();
     box-shadow: 0 14px 34px -18px rgba(30,60,100,.5);
   }
   [data-theme="journey"] .week-main > section { padding: 10px 14px; margin-bottom: 12px; }
+  /* 上部が白い四角になって中身が出ない対策（2026-12-09）。ぼかしは中身を持つ箱ではなく、後ろに敷いた ::after に掛ける。
+     狭い幅のタブバーは画面下に固定（position: fixed）なので対象外 */
+  @media (min-width: 701px) {
+    [data-theme="journey"] .tabbar, [data-theme="journey"] #pane-pc > section {
+      position: relative; isolation: isolate; background: transparent; backdrop-filter: none;
+    }
+    [data-theme="journey"] .tabbar::after, [data-theme="journey"] #pane-pc > section::after {
+      content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+    }
+    [data-theme="journey"] .tabbar::after { background: rgba(255,255,255,.74); backdrop-filter: blur(10px) saturate(1.15); }
+    [data-theme="journey"] #pane-pc > section::after { background: rgba(255,255,255,.56); backdrop-filter: blur(14px) saturate(1.2); }
+    /* すりガラスの中にすりガラスを重ねない */
+    [data-theme="journey"] #pane-pc > section .card { backdrop-filter: none; }
+  }
   [data-theme="journey"] .card::before, [data-theme="journey"] .week-side > section::before, [data-theme="journey"] .week-main > section::before, [data-theme="journey"] #pane-pc > section::before {
     content: ""; position: absolute; left: -1px; top: -1px; width: 38px; height: 2px; background: #223348; pointer-events: none;
   }

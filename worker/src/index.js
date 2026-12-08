@@ -1121,11 +1121,16 @@ function createApi(env) {
       return { ok: true };
     },
 
-    /* 書いてよいのは status / 実施予定日 / タスク種別 / 担当 / 累積実績(分) / セッション開始 / 並び順 だけ */
+    /* 書いてよいのは 名前 / status / 実施予定日 / タスク種別 / PROJECT / 担当 / 累積実績(分) / セッション開始 / 並び順 だけ */
     async updateTask(taskId, patch) {
       assertId_(taskId);
       patch = patch || {};
       const props = {};
+      if ('name' in patch) {   /* タスクの編集画面（2026-12-08）。空の名前は書かない */
+        const name = String(patch.name || '').trim();
+        if (!name) throw new Error('タスク名が空です');
+        props['名前'] = { title: [{ text: { content: name.slice(0, 2000) } }] };
+      }
       if ('status' in patch)   props['status']       = { status: patch.status ? { name: patch.status } : null };
       if ('date' in patch)     props['実施予定日']   = patch.date ? { date: { start: patch.date } } : { date: null };
       if ('kind' in patch)     props['タスク種別']   = patch.kind ? { select: { name: patch.kind } } : { select: null };

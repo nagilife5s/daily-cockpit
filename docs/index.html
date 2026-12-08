@@ -1179,6 +1179,32 @@ dcApplyLook();
     border-color: color-mix(in oklch, var(--c-leave) 40%, var(--mixbase));
   }
 
+  /* タスクの編集画面（2026-12-08）。授業の編集フォームの部品に足す分 */
+  .titem .tn.editable { cursor: pointer; border-radius: 4px; }
+  .titem .tn.editable:hover { background: color-mix(in oklch, var(--c-events) 9%, transparent); text-decoration: underline dotted var(--ink-3); }
+  #sp-list .taskcard { cursor: pointer; }
+  .te-wrap { position: fixed; inset: 0; z-index: 100; background: rgba(20, 26, 32, .22); }
+  .task-editor .fr > b { width: 6.2em; }
+  .task-editor input[type="time"] { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: var(--radius-sm); padding: 5px 8px; font: inherit; font-size: var(--fs-sm); }
+  .task-editor input[type="text"], .task-editor input[type="date"], .task-editor select { color: var(--ink); }
+  .te-dt { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+  .te-dt input[type="date"] { flex: 1 1 0; min-width: 0; }
+  .te-dt input[type="time"] { flex: 0 0 7.4em; min-width: 0; }
+  .te-notime { flex: none; border: 0; background: transparent; color: var(--ink-3); padding: 4px; cursor: pointer; }
+  .te-hint { font-size: var(--fs-xs); color: var(--ink-3); margin: -2px 0 6px; }
+  .task-editor .fr:has(.te-pj) { align-items: flex-start; }
+  .task-editor .fr:has(.te-pj) > b { padding-top: 7px; }
+  .te-pj { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .te-pj input[type="text"] { width: 100%; flex: none; }
+  .te-pjlist { position: relative; border: 1px solid var(--line); border-radius: var(--radius-sm); max-height: 150px; overflow: auto; background: var(--card); }
+  .te-pjlist button { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); background: none; padding: 6px 8px; font: inherit; font-size: var(--fs-sm); color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
+  .te-pjlist button:first-child { border-top: 0; }
+  .te-pjlist button.none { color: var(--ink-3); }
+  .te-pjlist button.on { background: color-mix(in oklch, var(--c-events) 14%, transparent); font-weight: 700; color: var(--ink); }
+  .te-pjmsg { padding: 6px 8px; font-size: var(--fs-xs); color: var(--ink-3); border-top: 1px solid var(--line); }
+  .task-editor .ebtns { align-items: center; }
+  .te-notion { margin-left: auto; font-size: var(--fs-xs); color: var(--c-events); text-decoration: none; white-space: nowrap; }
+
   /* グリッド上のカード（タスク・授業）のドラッグ移動＋クリック編集 */
   #grid .taskcard { cursor: grab; touch-action: none; }
   #grid .lesson { cursor: pointer; touch-action: none; }
@@ -1968,6 +1994,21 @@ dcApplyLook();
     clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 80% 100%, 50% 76%, 20% 100%, 30% 60%, 0 38%, 38% 36%); }
   [data-theme="block"] .jr-fx.fx-block i:nth-of-type(3n) { background: #5FE06A; }
   [data-theme="block"] .jr-fx.fx-block i:nth-of-type(3n+1) { background: #B27CFF; }
+
+  /* タスクの編集画面の位置（2026-12-08）。PC は中央、スマホ幅は下から出るシート。
+     テーマの .taskpicker { position: fixed } より後に置き、詳細度も上げて勝たせる */
+  .te-wrap .taskpicker.task-editor.task-editor { position: fixed; margin: 0; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+  @media (max-width: 700px) {
+    .te-wrap .taskpicker.task-editor.task-editor { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: 88vh; max-height: 88dvh;
+      border-radius: 12px 12px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); animation: teUp .18s ease-out; }
+    .task-editor input[type="time"] { font-size: 16px; }
+    .te-wrap .task-editor .te-dt { gap: 4px; }
+    .te-wrap .task-editor .te-dt input { padding-left: 5px; padding-right: 5px; }
+    .te-wrap .task-editor .te-dt input[type="time"] { flex-basis: 6.3em; }
+    .te-wrap .task-editor .te-notime { padding: 4px 2px; }
+  }
+  @keyframes teUp { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .te-wrap .taskpicker.task-editor.task-editor { animation: none; } }
 }
 </style>
 <style>
@@ -2852,7 +2893,7 @@ var Store = {
   /* タスクの書き戻し。patch に含めてよいキー: status / date / kind / spentMin / order。
      楽観更新（ローカルは書き換え済み）。書き込みは enqueueWrite で直列化し、
      失敗したら知らせて Notion の状態を取り直す（画面と Notion のずれを残さない） */
-  updateTask: function (id, patch, done) { enqueueWrite('updateTask', [id, patch], done); },
+  updateTask: function (id, patch, done, fail) { enqueueWrite('updateTask', [id, patch], done, fail); },
   updateTasks: function (items) { enqueueWrite('updateTasks', [items]); },
   updateOrders: function (pairs) { enqueueWrite('updateOrders', [pairs]); },
   /* タスクの新規作成（2026-09-15）。Notion のページ ID が要るので、done に作成済みタスクが返る */
@@ -3118,12 +3159,12 @@ function gasRun(fn, args) {
     r[fn].apply(r, args);
   });
 }
-function enqueueWrite(fn, args, done) {
+function enqueueWrite(fn, args, done, fail) {
   writeEpoch++;
   writeQueue = writeQueue
     .then(function () { return IS_GAS ? gasRun(fn, args) : null; })
     .then(function (res) { if (done) done(res); },
-          function (err) { onSaveFail(err); reloadWeek(); });
+          function (err) { if (fail) { fail(err); return; } onSaveFail(err); reloadWeek(); });
   return writeQueue;
 }
 function emptyWeek(weekStart) {
@@ -4354,6 +4395,8 @@ function taskCard(task, opts) {
   opts = opts || {};
   var c = el('div', 'taskcard');
   c.dataset.tid = task.id;               /* グリッド上のドラッグ移動で使う */
+  c.tabIndex = 0;                        /* 押すと編集画面（2026-12-08） */
+  c.setAttribute('role', 'button');
   if (task.status === 'Done') c.classList.add('is-done');
   else if (task.status === 'In Progress') c.classList.add('is-doing');
   else if (task.status === '中断') c.classList.add('is-paused');
@@ -4948,7 +4991,15 @@ function taskItem(task, opts) {
   });
   row.appendChild(cb);
 
-  row.appendChild(el('span', 'tn', task.name));
+  var tn = el('span', 'tn', task.name);
+  if (opts.edit) {                                    /* Main の一覧: 名前を押すと編集画面（2026-12-08） */
+    tn.classList.add('editable');
+    tn.tabIndex = 0;
+    tn.setAttribute('role', 'button');
+    tn.title = 'タスクを編集';
+    tn.addEventListener('click', function () { openTaskEditor(task.id); });
+  }
+  row.appendChild(tn);
 
   /* 種別セレクタ（どのビューでも変更できる。本人要望 2026-09-04）＋プロジェクト名チップ */
   {
@@ -5342,18 +5393,18 @@ function renderDayTasks(pane, date) {
   doing.sort(bySort); waiting.sort(bySort);
   if (!doing.length && !waiting.length && !done.length) wrap.appendChild(el('div', 'empty', all.length ? 'すべてコマに置きました' : 'タスクはありません'));
   var doingList = el('div', 'tasklist');
-  doing.forEach(function (t) { doingList.appendChild(taskItem(t, { sortable: true })); });
+  doing.forEach(function (t) { doingList.appendChild(taskItem(t, { sortable: true, edit: true })); });
   if (doing.length) wrap.appendChild(doingList);
   if (waiting.length) {
     wrap.appendChild(el('h3', 'tsub', '☎ 連絡待ち ' + waiting.length));
     var wl = el('div', 'tasklist');
-    waiting.forEach(function (t) { wl.appendChild(taskItem(t, {})); });
+    waiting.forEach(function (t) { wl.appendChild(taskItem(t, { edit: true })); });
     wrap.appendChild(wl);
   }
   if (done.length) {
     wrap.appendChild(el('h3', 'tsub', '完了 ' + done.length));
     var dl = el('div', 'tasklist');
-    done.forEach(function (t) { dl.appendChild(taskItem(t, {})); });
+    done.forEach(function (t) { dl.appendChild(taskItem(t, { edit: true })); });
     wrap.appendChild(dl);
   }
 
@@ -6128,11 +6179,16 @@ function renderDayPane() {
   });
   /* タスクは週に依存しないので、週 payload の写しではなく全件（DUMMY_TASKS）から引く（2026-09-18）。
      これで表示週の外の日でも、その日に割り当てたタスクが校時行に出る */
-  DUMMY_TASKS.forEach(function (task) {
-    if (task.date !== date || !task.period) return;
-    if (task.status === 'Done') return;   /* 完了したら時間割からは消す（2026-09-15） */
-    (perCell[task.period] = perCell[task.period] || []).push(taskCard(task));
-  });
+  /* 校時の開始と違う時刻（編集画面やドラッグで置いた 10:00 など）は、いちばん近い校時の行に時刻つきで出す（2026-12-08） */
+  DUMMY_TASKS.filter(function (task) { return task.date === date && isPlaced(task); })
+    .sort(function (a, b) { return taskMin(a) - taskMin(b); })
+    .forEach(function (task) {
+      if (task.status === 'Done') return;   /* 完了したら時間割からは消す（2026-09-15） */
+      var p = task.period || nearestPeriod(taskMin(task));
+      var card = taskCard(task);
+      if (!task.period) card.querySelector('.bd').insertBefore(el('div', 'st', minToHm(taskMin(task))), card.querySelector('.nm'));
+      (perCell[p] = perCell[p] || []).push(card);
+    });
   for (var p = 1; p <= 6; p++) {
     var row = el('div', 'day-row');
     var items = perCell[p];
@@ -6534,7 +6590,7 @@ function openTaskPicker(day, p, x, y, min) {
 }
 
 document.addEventListener('keydown', function (e) {
-  if (e.key === 'Escape') { closeTaskPicker(); hideToast(); return; }
+  if (e.key === 'Escape') { if (e.isComposing || e.keyCode === 229) return; closeTaskPicker(); hideToast(); return; }
   /* role=button を付けた div（空きコマ・授業カード・月セル・空き校時行）は Enter/Space で押せる */
   if ((e.key === 'Enter' || e.key === ' ') && document.activeElement &&
       document.activeElement.getAttribute('role') === 'button' && document.activeElement.tagName !== 'BUTTON') {
@@ -7553,6 +7609,238 @@ document.addEventListener('click', function (e) {
   var rec = findLesson(card.dataset.lid);
   if (!rec) return;
   openLessonEditor({ rec: rec }, e.clientX, e.clientY);
+});
+
+/* ==== タスクの編集画面（2026-12-08）。直せるのは 名前・実施予定日（時刻つき）・プロジェクト・タスク種別 の4つ。
+   見た目は授業の編集フォームと同じ部品。pickerEl に入れて、Esc・描き直しの見送りはピッカーと共用する。
+   外側は幕（.te-wrap）で受ける。pointerdown で閉じると、その下のボタンまで押されてしまうため */
+var TASK_KINDS = ['▶次に取るべき行動リスト', '💡いつかやる・たぶんやる', '☎連絡待ち', '📃資料', '🗑ゴミ箱'];
+function openTaskEditor(id) {
+  var t = DUMMY_TASKS.find(function (x) { return x.id === id; });
+  if (!t) return;
+  closeTaskPicker();
+  hideToast();
+  var init = {
+    name: t.name || '',
+    date: t.date || '',
+    time: isPlaced(t) ? hhmm2(minToHm(taskMin(t))) : '',
+    pj: (t.projectIds || [])[0] || '',
+    kind: t.kind || ''
+  };
+  var pjSel = init.pj;
+
+  var wrap = el('div', 'te-wrap');
+  var pop = el('div', 'taskpicker lesson-editor task-editor card');
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-modal', 'true');
+  pop.setAttribute('aria-label', 'タスクを編集');
+  pop.appendChild(el('h3', null, 'タスクを編集'));
+
+  function frow(label, node) {
+    var r = el('div', 'fr');
+    r.appendChild(el('b', null, label));
+    r.appendChild(node);
+    return r;
+  }
+  function input(type, value, label) {
+    var i = document.createElement('input');
+    i.type = type;
+    i.value = value;
+    i.setAttribute('aria-label', label);
+    return i;
+  }
+  var nameIn = input('text', init.name, '名前');
+  pop.appendChild(frow('名前', nameIn));
+
+  var dt = el('span', 'te-dt');
+  var dateIn = input('date', init.date, '実施予定の日付');
+  var timeIn = input('time', init.time, '実施予定の時刻');
+  var noTime = el('button', 'te-notime', '✕');       /* iPhone は時刻欄を空に戻せないことがあるので、消すボタンを置く */
+  noTime.type = 'button';
+  noTime.title = '時刻を消す';
+  noTime.setAttribute('aria-label', '時刻を消す');
+  function syncNoTime() { noTime.style.visibility = timeIn.value ? '' : 'hidden'; }
+  noTime.addEventListener('click', function () { timeIn.value = ''; syncNoTime(); });
+  timeIn.addEventListener('input', syncNoTime);
+  timeIn.addEventListener('change', syncNoTime);
+  syncNoTime();
+  dt.appendChild(dateIn); dt.appendChild(timeIn); dt.appendChild(noTime);
+  pop.appendChild(frow('実施予定', dt));
+  pop.appendChild(el('div', 'te-hint', '時刻を空にすると日付だけの予定になり、時間割には出ません。'));
+
+  /* プロジェクト: 終わっていないものから1つ（文字で絞り込み）。今ついているものが終了済みなら、それも出しておく */
+  var pjBox = el('span', 'te-pj');
+  var pjQ = input('text', '', 'プロジェクトを絞り込む');
+  pjQ.placeholder = '文字を入れて絞り込む';
+  var pjList = el('div', 'te-pjlist');
+  pjBox.appendChild(pjQ); pjBox.appendChild(pjList);
+  var pjLoading = !state.projects, pjFailed = false;
+  function renderPj() {
+    var keep = pjList.scrollTop;
+    pjList.textContent = '';
+    var q = pjQ.value.trim().toLowerCase();
+    function item(pid, label) {
+      var b = el('button', (pid === pjSel ? 'on' : '') + (pid ? '' : ' none'), label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(pid === pjSel));
+      b.addEventListener('click', function () { pjSel = pid; pjQ.value = ''; renderPj(); });
+      pjList.appendChild(b);
+    }
+    item('', 'なし');
+    var list = pjLoading || pjFailed ? [] : pjChoices();
+    var names = state.projectNames || {};
+    [init.pj, pjSel].forEach(function (pid) {
+      if (pid && !list.some(function (p) { return p.id === pid; }))
+        list.push({ id: pid, name: names[pid] || '（名前のないPJ）', ended: !pjLoading && !pjFailed });
+    });
+    list.sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); }).forEach(function (p) {
+      if (q && p.id !== pjSel && p.name.toLowerCase().indexOf(q) < 0) return;
+      item(p.id, p.name + (p.ended ? '（終了）' : ''));
+    });
+    if (pjLoading) pjList.appendChild(el('div', 'te-pjmsg', '読み込み中…'));
+    if (pjFailed) pjList.appendChild(el('div', 'te-pjmsg', 'プロジェクトの一覧を読めませんでした'));
+    pjList.scrollTop = keep;
+  }
+  pjQ.addEventListener('input', renderPj);
+  pop.appendChild(frow('プロジェクト', pjBox));
+  if ((t.projectIds || []).length > 1) {
+    pop.appendChild(el('div', 'te-hint', 'このタスクには' + t.projectIds.length + '件ついています。選び直すと1件になります。'));
+  }
+
+  var kSel = document.createElement('select');
+  kSel.setAttribute('aria-label', '種別');
+  var kinds = [''].concat(TASK_KINDS);
+  if (init.kind && kinds.indexOf(init.kind) < 0) kinds.push(init.kind);
+  kinds.forEach(function (k) {
+    var op = document.createElement('option');
+    op.value = k; op.textContent = k || '未分類';
+    kSel.appendChild(op);
+  });
+  kSel.value = init.kind;
+  pop.appendChild(frow('種別', kSel));
+
+  function submit() {
+    var name = nameIn.value.trim();
+    if (!name) { nameIn.focus(); return; }
+    if (timeIn.value && !dateIn.value) { dateIn.focus(); return; }
+    var ch = {};                                       /* 変えた項目だけ */
+    if (name !== init.name.trim()) ch.name = name;
+    if (dateIn.value !== init.date || timeIn.value !== init.time) ch.when = { date: dateIn.value || null, time: timeIn.value || null };
+    if (pjSel !== init.pj) ch.projectIds = pjSel ? [pjSel] : [];
+    if (kSel.value !== init.kind) ch.kind = kSel.value || null;
+    closeTaskPicker();
+    if (Object.keys(ch).length) saveTaskEdit(id, ch);
+  }
+  function onEnter(node, fn) {
+    node.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;   /* 変換の確定では動かさない */
+      e.preventDefault(); fn();
+    });
+  }
+  onEnter(nameIn, submit);
+  onEnter(pjQ, function () {                           /* 絞り込んで1件なら、Enter でそれを選ぶ */
+    var q = pjQ.value.trim().toLowerCase();
+    var hit = q && !pjLoading ? pjChoices().filter(function (p) { return p.name.toLowerCase().indexOf(q) >= 0; }) : [];
+    if (hit.length === 1) { pjSel = hit[0].id; pjQ.value = ''; renderPj(); }
+  });
+
+  var btns = el('div', 'ebtns');
+  var save = el('button', 'save', '保存');
+  save.type = 'button';
+  save.addEventListener('click', submit);
+  var cancel = el('button', null, 'やめる');
+  cancel.type = 'button';
+  cancel.addEventListener('click', closeTaskPicker);
+  var link = el('a', 'te-notion', 'Notionで開く ↗');
+  link.href = 'https://www.notion.so/' + String(id).replace(/-/g, '');
+  link.target = '_blank';
+  link.rel = 'noopener';
+  btns.appendChild(save); btns.appendChild(cancel); btns.appendChild(link);
+  pop.appendChild(btns);
+
+  wrap.appendChild(pop);
+  var downOnScrim = false;
+  wrap.addEventListener('pointerdown', function (e) { downOnScrim = e.target === wrap; });
+  wrap.addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (e.target === wrap && downOnScrim) closeTaskPicker();
+  });
+  document.body.appendChild(wrap);
+  pickerEl = wrap;
+  renderPj();
+  var on = pjList.querySelector('.on');
+  if (on) pjList.scrollTop = on.offsetTop - pjList.clientHeight / 2;
+  if (window.matchMedia('(hover: hover)').matches) nameIn.focus({ preventScroll: true });   /* スマホは開いた瞬間にキーボードを出さない */
+
+  if (pjLoading) {
+    Store.getProjects(function (list) {
+      state.projects = list || [];
+      state.projectNames = state.projectNames || {};
+      state.projects.forEach(function (p) { state.projectNames[p.id] = p.name; });
+      pjLoading = false;
+      if (pickerEl === wrap) renderPj();
+    }, function () {
+      pjLoading = false; pjFailed = true;
+      if (pickerEl === wrap) renderPj();
+    });
+  }
+}
+
+/* 楽観更新 → 書き込みキュー。失敗したら、変えた項目だけ元に戻して知らせる */
+function saveTaskEdit(id, ch) {
+  var t = liveTask({ id: id });
+  var patch = {}, prev = {}, next = {};
+  function set(k, v) { prev[k] = t[k]; next[k] = v; t[k] = v; }
+  if ('name' in ch) { patch.name = ch.name; set('name', ch.name); }
+  if ('kind' in ch) { patch.kind = ch.kind; set('kind', ch.kind); }
+  if ('projectIds' in ch) { patch.projectIds = ch.projectIds; set('projectIds', ch.projectIds); }
+  if (ch.when) {
+    var min = ch.when.time ? hmToMin(ch.when.time) : null;
+    set('date', ch.when.date);
+    set('time', min != null ? minToHm(min) : null);
+    set('period', min != null ? periodAtMin(min) : null);
+    patch.date = taskDateValue(t);                     /* 時刻ありは +09:00、空なら日付だけ */
+  }
+  function redraw() {
+    syncWeekTask(liveTask(t));
+    state.projectDetail = {};
+    rerenderTasks();
+    if (state.mode === 'project') renderProjectTab();
+  }
+  /* keys の項目を元に戻す。保存を待つ間に別の操作で変わった項目は触らない */
+  function revert(keys) {
+    var cur = liveTask(t);
+    keys.forEach(function (k) {
+      if (k in next && JSON.stringify(cur[k]) === JSON.stringify(next[k])) cur[k] = prev[k];
+    });
+    t = cur;
+    lastLoadAt = 0;                                    /* 次の読み直しで Notion の実際の値に合わせる */
+    redraw();
+  }
+  var check = ch.when ? verifyPlacement(t, { date: t.date, time: t.time }) : null;
+  Store.updateTask(id, patch, function (res) {
+    /* Worker が古いと名前は黙って捨てられる。返ってきた実際の値で確かめる */
+    if (IS_GAS && 'name' in patch && !(res && res.task && res.task.name === patch.name)) {
+      revert(['name']);
+      showToast('名前は保存できませんでした（Worker の更新が必要です）');
+      if (!(res && res.task)) return;
+    }
+    if (check) check(res);
+  }, function (err) {
+    if (window.console) console.warn('タスクの保存に失敗: ' + (err && err.message ? err.message : err));
+    revert(Object.keys(next));
+    showToast('保存できませんでした。元に戻しました');
+  });
+  redraw();
+  showToast('保存しました');
+}
+
+/* タスクカードのクリック → 編集（時間割の Day/Week・SP 日送りリスト共通。document 委任） */
+document.addEventListener('click', function (e) {
+  var card = e.target.closest('.taskcard');
+  if (!card || !card.dataset.tid || e.target.closest('.ck, .unplace, .go')) return;
+  if (suppressLessonClick) return;                   /* ドラッグ直後の click は無視（授業カードと共通） */
+  openTaskEditor(card.dataset.tid);
 });
 
 /* ==== Docs タブ（2026-11-17 作り直し）。検索 → 〆切が近い → 最近届いた → 頻出 → 種類ごと（たたむ）

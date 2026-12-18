@@ -29,13 +29,14 @@ ENV = {'PATH': '/usr/bin:/bin', 'HOME': os.path.expanduser('~')}
 DIR = os.path.expanduser('~/Library/Application Support/daily-cockpit')
 LAST = os.path.join(DIR, 'last.json')
 SALT = os.path.join(DIR, 'salt')          # 合い札を作るための、この Mac だけの乱数
+WORK = os.path.join(DIR, 'working.json')   # 直前に分かっていた「動いているAI」
 DONE = os.path.join(DIR, 'answered.json')  # 送った返事（合い札 → 質問の番号 → 選択肢の番号）と、処理ずみの受付番号
 HEARTBEAT = 300   # 変わっていなくても、この秒数に1回は送る（画面が「新しい情報」と分かるように）
 MAX_AGE = 1800    # これより古い返事は送らない（秒）
 
 
-def orca(*args):
-    out = subprocess.run([ORCA] + list(args) + ['--json'], capture_output=True, text=True, env=ENV, timeout=60).stdout
+def orca(*args, timeout=60):
+    out = subprocess.run([ORCA] + list(args) + ['--json'], capture_output=True, text=True, env=ENV, timeout=timeout).stdout
     r = json.loads(out)
     if not r.get('ok'):
         raise RuntimeError(str(r.get('error')))
@@ -97,10 +98,19 @@ def question(q):
 def collect():
     """戻り値: (Worker に送る中身, 合い札 → この Mac だけが持つ返事先)"""
     working = {}   # 会話ID → (ボット名, いつから)
-    for w in orca('worktree', 'ps', '--since', '2d').get('worktrees', []):
-        for a in w.get('agents', []):
-            if a.get('state') == 'working' and w.get('bot'):
-                working[a.get('orcaSessionId')] = (w['bot'], a.get('stateStartedAt') or 0)
+    try:
+        for w in orca('worktree', 'ps', '--since', '2d', timeout=25).get('worktrees', []):
+            for a in w.get('agents', []):
+                if a.get('state') == 'working' and w.get('bot'):
+                    working[a.get('orcaSessionId')] = (w['bot'], a.get('stateStartedAt') or 0)
+        save(WORK, {'at': time.time(), 'working': working})
+    except Exception as e:
+        # Orca が混んでいて読めないことがある。項目の状態（返事待ちが終わった等）は送りたいので、直前の分で続ける
+        old = load(WORK, {})
+        if time.time() - old.get('at', 0) > 600:
+            raise
+        working = {k: tuple(v) for k, v in old.get('working', {}).items()}
+        print(time.strftime('%m-%d %H:%M:%S'), '動いているAIの一覧を読めなかった（直前の分を使う）', str(e)[:80], file=sys.stderr, flush=True)
     sent = load(DONE, {}).get('sent', {})
     items, seen, book, sl = [], set(), {}, salt()
     for b in orca('bot', 'list').get('bots', []):

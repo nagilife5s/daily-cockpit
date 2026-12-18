@@ -34,7 +34,11 @@
     today: svg('<circle cx="8" cy="8" r="3" fill="#fff"/><path d="M8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>')
   };
 
-  var S = { filter: 'すべて', sel: null, view: 'ALL', cur: 'TODAY', menu: null, pick: null };
+  var S = { filter: 'すべて', sel: null, view: 'ALL', cur: 'TODAY', menu: null, pick: null, only: false, more: {} };
+  try { S.only = localStorage.getItem('dc.gtdOnly') === '1'; } catch (e) {}
+  /* 多い列は先頭だけ出して、残りは押すと開く（下の AUTOPILOT の段が見えるように）。DONE はふだんたたんでおく */
+  var CAP = { INBOX: 5, WAITING: 5, DONE: 0 };
+  var NOW_COLS = ['TODAY', 'DOING', 'REVIEW'];   /* 「今日だけ」で出す列 */
   var prev = {}, drag = null, wired = false, pjAsked = false;
 
   function E(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -63,7 +67,7 @@
 
   /* プロジェクト。名前は state.projectNames、種類・GOAL・進み具合は state.projects（開いたときに1回読む） */
   function pid(t) { return (t.projectIds || [])[0] || ''; }
-  function pname(id) { return (state.projectNames && state.projectNames[id]) || ''; }
+  function pname(id) { var p = pinfo(id); return (state.projectNames && state.projectNames[id]) || (p && p.name) || ''; }
   function pinfo(id) { var l = state.projects || []; for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
   function pcolor(id) { var n = 0; for (var i = 0; i < id.length; i++) n = (n * 31 + id.charCodeAt(i)) % 997; return 'p' + (n % 6); }
   function vis(id) { if (!id || S.filter === 'すべて') return true; var p = pinfo(id); return !p || p.kind === S.filter; }
@@ -180,7 +184,12 @@
     });
     var ids = Object.keys(open).filter(vis).sort(function (a, b) { return pname(a).localeCompare(pname(b), 'ja'); });
     var active = ids.filter(function (id) { return hot[id]; }), idle = ids.filter(function (id) { return !hot[id]; });
-    if (S.sel && ids.indexOf(S.sel) < 0) S.sel = null;
+    /* 止まっている＝完了していないプロジェクトのうち、今日・進行中・確認待ちのタスクがないもの全部（タスクが1つもないものも出す） */
+    (state.projects || []).forEach(function (p) {
+      if (p.status !== 'Done' && !hot[p.id] && idle.indexOf(p.id) < 0 && vis(p.id)) idle.push(p.id);
+    });
+    idle.sort(function (a, b) { return pname(a).localeCompare(pname(b), 'ja'); });
+    if (S.sel && active.indexOf(S.sel) < 0 && idle.indexOf(S.sel) < 0) S.sel = null;
     function next(id) { return open[id].slice().sort(function (a, b) { return ord.indexOf(colOf(a)) - ord.indexOf(colOf(b)); })[0]; }
     var info = '';
     if (S.sel) {
@@ -201,10 +210,15 @@
     });
     function nAi(k) { return aiItems().filter(function (a) { return a.state === k; }).length; }
     var fresh = !AI.data ? 'AIの今は、まだ届いていません' : (dur(aiAge()) + '前の情報' + (stale ? '。今の状態は分かりません' : ''));
+    var cols = S.only ? NOW_COLS : COLS;
+    if (cols.indexOf(S.cur) < 0) S.cur = 'TODAY';
     function lane(k, label) {
-      return '<div class="row lane ' + k + '"><div class="lb">' + (k === 'focus' ? '<img src="chara/nagira-face.png" alt="自分">' : '') + '<span class="en">' + label + '</span></div>' + COLS.map(function (c) {
-        return '<div class="cell ' + (S.cur === c ? 'cur' : '') + '" data-col="' + c + '" data-lane="' + k + '">' + list(c, k).map(card).join('') +
-          (k === 'auto' ? loose.filter(function (a) { return AI_COL[a.state] === c; }).map(aiCard).join('') : '') + '</div>';
+      return '<div class="row lane ' + k + '"><div class="lb">' + (k === 'focus' ? '<img src="chara/nagira-face.png" alt="自分">' : '') + '<span class="en">' + label + '</span></div>' + cols.map(function (c) {
+        var cards = list(c, k).map(card).concat(k === 'auto' ? loose.filter(function (a) { return AI_COL[a.state] === c; }).map(aiCard) : []);
+        var cap = (c in CAP) && !S.more[c] ? CAP[c] : cards.length, rest = cards.length - cap;
+        return '<div class="cell ' + (S.cur === c ? 'cur' : '') + '" data-col="' + c + '" data-lane="' + k + '">' + cards.slice(0, cap).join('') +
+          (rest > 0 ? '<button class="morebtn" data-more-col="' + c + '">' + (cap ? 'ほか ' + rest + ' 件' : rest + ' 件を見る') + ' ▾</button>' :
+            ((c in CAP) && S.more[c] && cards.length > CAP[c] ? '<button class="morebtn" data-more-col="' + c + '">たたむ ▴</button>' : '')) + '</div>';
       }).join('') + '</div>';
     }
     function seg(items, key, curv) {
@@ -227,16 +241,17 @@
         return '<button class="pj" data-pj="' + id + '" aria-pressed="' + (S.sel === id) + '"><span class="tag ' + pcolor(id) + '">' + E(pname(id)) + '</span>' + E(next(id).name) + '</button>';
       }).join('') + '</div>' + info +
       (idle.length ? '<details><summary>止まっている（' + idle.length + '）</summary><ul class="rows">' + idle.map(function (id) {
-        return '<li><button class="link" data-pj="' + id + '">' + E(pname(id)) + '</button></li>';
+        return '<li><button class="link" data-pj="' + id + '">' + E(pname(id)) + '</button>' + (open[id] ? '' : '<span class="none">未完了のタスクなし</span>') + '</li>';
       }).join('') + '</ul></details>' : '') + '</div>' +
-      '<div class="pane"><div class="sh"><h4 class="en">TASK</h4><span class="ln"></span>' + seg(['ALL', 'FOCUS', 'AUTOPILOT'], 'view', S.view) + '</div>' +
+      '<div class="pane"><div class="sh"><h4 class="en">TASK</h4><span class="ln"></span>' +
+      '<button class="onlybtn" data-only="1" aria-pressed="' + S.only + '" title="TODAY・DOING・REVIEW の3列だけにします">今日だけ</button>' + seg(['ALL', 'FOCUS', 'AUTOPILOT'], 'view', S.view) + '</div>' +
       (loading ? '<p class="gload">読み込んでいます…</p>' : '') +
-      '<div class="tabs">' + COLS.map(function (c) { return '<button class="en" data-tab="' + c + '" aria-pressed="' + (S.cur === c) + '">' + c + ' ' + count[c] + '</button>'; }).join('') + '</div>' +
-      '<div class="x"><div class="tb"><div class="row hd"><span></span>' + COLS.map(function (c) {
+      '<div class="tabs">' + cols.map(function (c) { return '<button class="en" data-tab="' + c + '" aria-pressed="' + (S.cur === c) + '">' + c + ' ' + count[c] + '</button>'; }).join('') + '</div>' +
+      '<div class="x"><div class="tb n' + cols.length + '"><div class="row hd"><span></span>' + cols.map(function (c) {
         return '<span class="en">' + c + '<em class="' + (c in prev && prev[c] !== count[c] ? 'flash' : '') + '">' + count[c] + '</em></span>';
       }).join('') + '</div>' + (S.view !== 'AUTOPILOT' ? lane('focus', 'FOCUS') : '') + (S.view !== 'FOCUS' ? lane('auto', 'AUTOPILOT') : '') + '</div></div>' +
-      (later.length ? '<details><summary>明日以降の予定（' + later.length + '）</summary>' + rows(later, true) + '</details>' : '') +
-      (some.length ? '<details><summary>いつかやる（' + some.length + '）</summary>' + rows(some, false) + '</details>' : '') + '</div>';
+      (S.only ? '' : (later.length ? '<details><summary>明日以降の予定（' + later.length + '）</summary>' + rows(later, true) + '</details>' : '') +
+      (some.length ? '<details><summary>いつかやる（' + some.length + '）</summary>' + rows(some, false) + '</details>' : '')) + '</div>';
     var main = R.querySelector('.gmain');
     if (!main) { R.innerHTML = '<div class="gmain"></div><div class="layer"></div>'; main = R.querySelector('.gmain'); }
     /* AUTOPILOT へ移すときは、どのAIかを選ぶ。担当が替わるだけで、AIへの依頼は出ない */
@@ -328,6 +343,8 @@
       if ((x = c('[data-edit]'))) { openTaskEditor(x.dataset.edit); return; }
       if ((x = c('[data-pj]'))) { S.sel = S.sel === x.dataset.pj ? null : x.dataset.pj; render(); return; }
       if ((x = c('[data-fl]'))) { S.filter = x.dataset.fl; S.sel = null; render(); return; }
+      if (c('[data-only]')) { S.only = !S.only; try { localStorage.setItem('dc.gtdOnly', S.only ? '1' : '0'); } catch (e2) {} render(); return; }
+      if ((x = c('[data-more-col]'))) { S.more[x.dataset.moreCol] = !S.more[x.dataset.moreCol]; render(); return; }
       if ((x = c('[data-view]'))) { S.view = x.dataset.view; render(); return; }
       if ((x = c('[data-tab]'))) { S.cur = x.dataset.tab; render(); return; }
       if (c('[data-more]')) { state.mode = 'project'; refresh(); }   /* プロジェクトの詳しい画面（GTD の中の画面） */

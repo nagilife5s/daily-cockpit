@@ -1172,6 +1172,7 @@ function createApi(env) {
       if ('date' in patch)     props['実施予定日']   = patch.date ? { date: { start: patch.date } } : { date: null };
       if ('kind' in patch)     props['タスク種別']   = patch.kind ? { select: { name: patch.kind } } : { select: null };
       if ('assignee' in patch) props['担当']         = { select: { name: patch.assignee === 'AI' ? 'AI' : '自分' } };
+      if ('naiyo' in patch) props['タスク内容'] = { rich_text: patch.naiyo ? [{ text: { content: String(patch.naiyo).slice(0, 2000) } }] : [] };   /* やること（2026-12-18） */
       if ('ai' in patch) {   /* どのAIに任せたか。決まった名前だけ書く（選択肢を勝手に増やさない） */
         const ai = String(patch.ai || '');
         if (ai && AI_NAMES.indexOf(ai) < 0) throw new Error('担当AIの名前が不正です');

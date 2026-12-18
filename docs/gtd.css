@@ -135,3 +135,11 @@
 #gtd-root .k{cursor:pointer}
 #gtd-root .gload{margin:0 0 6px;font-size:11px;color:#64748b}
 #gtd-root .rows .link{text-align:left}
+
+/* 今日だけ・列をたたむ（2026-12-18） */
+#gtd-root .tb.n3 .row{grid-template-columns:34px repeat(3,minmax(0,1fr))}
+#gtd-root .onlybtn{border:1px solid #cbd7e6;background:#fcfdff;border-radius:6px;padding:2px 10px;font-size:11px;margin-right:8px;color:#223348}
+#gtd-root .onlybtn[aria-pressed=true]{background:#223348;color:#fff;border-color:#223348}
+#gtd-root .morebtn{border:1px dashed #b6c3d6;background:transparent;border-radius:6px;padding:3px 8px;font-size:10.5px;color:#64748b;width:100%}
+#gtd-root .morebtn:hover{background:#fcfdff}
+@media (max-width:700px){#gtd-root .tb.n3 .row{grid-template-columns:30px 1fr}}

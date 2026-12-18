@@ -2202,6 +2202,7 @@ dcApplyLook();
       </span>
       <button id="pc-today" class="thisweek">今日</button>
     </span>
+    <div id="side-day" class="side-day" hidden></div>
     <span class="spacer"></span>
     <!-- うでまるのひとこと（2026-12-18）。確認があるときは押すと開く。なぎらは隣に立つ -->
     <div id="ude" class="ude">
@@ -7037,9 +7038,15 @@ function renderProjectList(root) {
   var fn = pjSortFn(sortKey);
   tops.sort(fn);
   list.forEach(function (p) { p._kids = (childrenOf[p.id] || []).sort(fn); });
-  var grid = el('div', 'pj-grid');
-  tops.forEach(function (p) { grid.appendChild(pjCard(p, (childrenOf[p.id] || []).sort(fn))); });
-  root.appendChild(grid);
+  /* 「すべて」のときは、種類（仕事／プライベート）ごとに見出しをつけて分ける（2026-12-18） */
+  var groups = kindF === 'all' ? ['仕事', 'プライベート'].map(function (k) { return [k, tops.filter(function (p) { return (p.kind || '仕事') === k; })]; }) : [['', tops]];
+  groups.forEach(function (g) {
+    if (!g[1].length) return;
+    if (g[0]) { var h = el('h3', 'pj-group', g[0]); h.appendChild(el('span', 'n', String(g[1].length))); root.appendChild(h); }
+    var grid = el('div', 'pj-grid');
+    g[1].forEach(function (p) { grid.appendChild(pjCard(p, (childrenOf[p.id] || []).sort(fn))); });
+    root.appendChild(grid);
+  });
   if (!tops.length) root.appendChild(el('div', 'stateband', 'プロジェクトがありません'));
 }
 
@@ -7655,7 +7662,8 @@ function openTaskEditor(id) {
     date: t.date || '',
     time: isPlaced(t) ? hhmm2(minToHm(taskMin(t))) : '',
     pj: (t.projectIds || [])[0] || '',
-    kind: t.kind || ''
+    kind: t.kind || '',
+    naiyo: t.naiyo || ''
   };
   var pjSel = init.pj;
 
@@ -7681,6 +7689,12 @@ function openTaskEditor(id) {
   }
   var nameIn = input('text', init.name, '名前');
   pop.appendChild(frow('名前', nameIn));
+  /* やること（Notion の「タスク内容」。何をするか・どうなれば終わりか・現状。2026-12-18） */
+  var naiyoIn = document.createElement('textarea');
+  naiyoIn.className = 'te-naiyo'; naiyoIn.rows = 4; naiyoIn.value = init.naiyo;
+  naiyoIn.setAttribute('aria-label', 'やること');
+  naiyoIn.placeholder = '何をするか・どうなれば終わりか・現状';
+  pop.appendChild(frow('やること', naiyoIn));
 
   var dt = el('span', 'te-dt');
   var dateIn = input('date', init.date, '実施予定の日付');
@@ -7758,6 +7772,7 @@ function openTaskEditor(id) {
     if (dateIn.value !== init.date || timeIn.value !== init.time) ch.when = { date: dateIn.value || null, time: timeIn.value || null };
     if (pjSel !== init.pj) ch.projectIds = pjSel ? [pjSel] : [];
     if (kSel.value !== init.kind) ch.kind = kSel.value || null;
+    if (naiyoIn.value.trim() !== init.naiyo.trim()) ch.naiyo = naiyoIn.value.trim();
     closeTaskPicker();
     if (Object.keys(ch).length) saveTaskEdit(id, ch);
   }
@@ -7823,6 +7838,7 @@ function saveTaskEdit(id, ch) {
   function set(k, v) { prev[k] = t[k]; next[k] = v; t[k] = v; }
   if ('name' in ch) { patch.name = ch.name; set('name', ch.name); }
   if ('kind' in ch) { patch.kind = ch.kind; set('kind', ch.kind); }
+  if ('naiyo' in ch) { patch.naiyo = ch.naiyo; set('naiyo', ch.naiyo); }
   if ('projectIds' in ch) { patch.projectIds = ch.projectIds; set('projectIds', ch.projectIds); }
   if (ch.when) {
     var min = ch.when.time ? hmToMin(ch.when.time) : null;
@@ -9230,6 +9246,36 @@ function udeSay() {
   var u = $('#ude'); if (u) u.classList.toggle('has-note', !!n && !(state.loading || !state.week));
 }
 
+/* 左のメニューの「今日の予定」（2026-12-18）。どのタブにいても、次が何時間目の何かが分かるように。
+   読み込んだ週に今日が入っているときに控えておき、別の週を見ていても今日の分を出す */
+var sideDayCache = { date: '', rows: [] };
+function sideDay() {
+  var box = $('#side-day'); if (!box) return;
+  var td = realToday();
+  if (state.week && state.week.schedule && (state.week.days || []).concat(state.week.weekend || []).indexOf(td) >= 0) {
+    sideDayCache = { date: td, rows: state.week.schedule.filter(function (r) { return r.date === td && !r.excluded && r.time; })
+      .sort(function (a, b) { return hmToMin(a.time) - hmToMin(b.time); }) };
+  }
+  var rows = sideDayCache.date === td ? sideDayCache.rows : [];
+  box.hidden = !rows.length;
+  if (!rows.length) { box.textContent = ''; return; }
+  var d = new Date(), now = MOCK_TODAY ? -1 : d.getHours() * 60 + d.getMinutes(), nextSet = false;
+  box.textContent = '';
+  box.appendChild(el('div', 'sd-h', 'TODAY'));
+  rows.forEach(function (r, i) {
+    var st = hmToMin(r.time), en = r.endTime ? hmToMin(r.endTime) : (rows[i + 1] ? Math.min(hmToMin(rows[i + 1].time), st + 50) : st + 50);
+    var cls = 'sd-r' + (now >= en ? ' past' : (now >= st ? ' now' : (!nextSet ? ' next' : '')));
+    if (now < st && !nextSet) nextSet = true;
+    var row = el('div', cls);
+    var lab = (r.periodLabels || [])[0] || '';
+    row.appendChild(el('span', 'sd-t', /^[1-6]校時$/.test(lab) ? lab.charAt(0) : r.time));
+    row.appendChild(el('span', 'sd-n', r.name));
+    row.title = r.time + (r.endTime ? '〜' + r.endTime : '') + '　' + r.name;
+    box.appendChild(row);
+  });
+}
+setInterval(sideDay, 60000);
+
 /* --- 全体 refresh --- */
 function refresh() {
   $('#shell').dataset.mode = state.mode;
@@ -9244,6 +9290,7 @@ function refresh() {
   var gsn = $('#gtd-sub-n'), gcn = (typeof checkCount === 'function') ? checkCount() : 0;
   if (gsn) gsn.textContent = gcn ? gcn + '件' : '';
   udeSay();
+  sideDay();
   /* ヘッダー（週レンジ・バナーの筆文字）はどのタブでも最新にしておく */
   /* 週レンジはヘッダーと表の見出し行の両方に出す（.js-wk-range。2026-09-09） */
   var rangeTxt = state.weekStart ? md(state.weekStart) + '〜' + md(addDays(state.weekStart, 4)) : '—';

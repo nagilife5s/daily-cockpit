@@ -65,3 +65,13 @@
   .top .dc-set-btn:hover{background:rgba(34,51,72,.06)}
   .set-l{display:inline}
 }
+
+/* GTD の中の画面の切り替え（Board／Projects／Check）。GTD の3つの画面のときだけ出す */
+.gtd-sub{display:none;margin:0 0 10px}
+#shell[data-mode="gtd"] .gtd-sub,#shell[data-mode="project"] .gtd-sub,#shell[data-mode="check"] .gtd-sub{display:inline-flex}
+.gtd-sub.seg{width:auto;border-radius:8px}
+.gtd-sub button{border-radius:6px}
+.gtd-sub .mini{margin-left:4px;color:#c0405a;font-weight:700}
+/* Day の切り替えも同じ形にそろえる */
+#today-seg.seg{border-radius:8px}
+#today-seg button{border-radius:6px}

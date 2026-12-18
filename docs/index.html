@@ -2441,6 +2441,12 @@ dcApplyLook();
       <div id="month-root"></div>
     </div>
 
+    <!-- GTD の中の画面の切り替え（Board／Projects／Check。2026-12-18） -->
+    <div class="seg gtd-sub" id="gtd-sub" role="tablist">
+      <button role="tab" data-gmode="gtd">Board</button>
+      <button role="tab" data-gmode="project">Projects</button>
+      <button role="tab" data-gmode="check">Check<span class="mini" id="gtd-sub-n"></span></button>
+    </div>
     <div class="tab" id="tab-gtd">
       <div id="gtd-root"></div>
     </div>
@@ -9234,6 +9240,9 @@ function refresh() {
     var m = (state.mode === 'project' || state.mode === 'check') ? 'gtd' : state.mode;
     b.setAttribute('aria-selected', String(b.dataset.mode === m));
   });
+  $all('#gtd-sub button').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.gmode === state.mode)); });
+  var gsn = $('#gtd-sub-n'), gcn = (typeof checkCount === 'function') ? checkCount() : 0;
+  if (gsn) gsn.textContent = gcn ? gcn + '件' : '';
   udeSay();
   /* ヘッダー（週レンジ・バナーの筆文字）はどのタブでも最新にしておく */
   /* 週レンジはヘッダーと表の見出し行の両方に出す（.js-wk-range。2026-09-09） */
@@ -9557,6 +9566,16 @@ $('#tabs').addEventListener('click', function (e) {
   if (state.mode === 'check') loadChecks(true);   /* タブに入るたび取り直す（2026-11-11） */
   if (state.mode === 'often') { state.docsHome = null; state.docResults = null; state.docQuery = ''; state.docOpenId = null; state.docKinds = {}; state.docKindOpen = null; state.docBodies = {}; }  /* 〃 */
   if (state.mode === 'science') { state.science = null; state.sciError = ''; state.sciDetail = {}; state.sciLessons = null; state.sciLessonsError = ''; state.sciSel = null; }  /* 〃 */
+  withTransition(refresh);
+});
+
+/* GTD の中の画面の切り替え（タブを押したときと同じ読み直しをする） */
+$('#gtd-sub').addEventListener('click', function (e) {
+  var b = e.target.closest('button[data-gmode]');
+  if (!b || b.dataset.gmode === state.mode) return;
+  if (b.dataset.gmode === 'check') { openCheck(); return; }
+  state.mode = b.dataset.gmode;
+  if (state.mode === 'project') { state.projects = null; state.projectBodies = {}; state.projectDetail = {}; state.pjAddOpen = false; }
   withTransition(refresh);
 });
 

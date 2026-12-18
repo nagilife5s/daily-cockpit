@@ -126,7 +126,6 @@
     var html =
       '<div class="pane"><div class="sh"><h4 class="en">PROJECT</h4>' + seg(['すべて', '仕事', 'プライベート'], 'fl', S.filter) +
       '<span class="sample" data-tip="今は見本のデータです。本物のタスクとAIの状態には、まだつないでいません" tabindex="0">見本のデータ</span><span class="ln"></span><div class="s">' +
-      (nc ? '<button class="chk" data-check="1">AIからの確認 ' + nc + '件</button>' : '') +
       (S.stale ? '' : '<span>' + mark('ask', '返事待ち') + '<b>' + n('ask') + '</b></span><span>' + mark('run', '動いている') + '<b>' + n('run') + '</b></span><span>' + mark('stop', '止まっている') + '<b>' + n('stop') + '</b></span>') +
       '<span>' + mark('today', '今日やる') + '<b>' + T.filter(function (t) { return t.col === 'TODAY'; }).length + '</b></span>' +
       '<span class="fresh ' + (S.stale ? 'old' : '') + '" role="img" tabindex="0" aria-label="' + fresh + '" data-tip="' + fresh + '"></span></div></div>' +

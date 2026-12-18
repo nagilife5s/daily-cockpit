@@ -128,3 +128,5 @@
 #gtd-root .lb img{width:24px;height:24px;border-radius:6px;background:#fff;object-fit:cover}
 #gtd-root .tb{min-width:900px}
 @media (max-width:700px){#gtd-root .tb{min-width:0}#gtd-root .tabs button{border-radius:6px}}
+/* FOCUS の段の顔も、切り抜かず絵のまま */
+#gtd-root .lb img{width:28px;height:28px;border-radius:0;background:none;object-fit:contain}

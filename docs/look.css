@@ -1,36 +1,65 @@
 /* 見た目を1つにそろえる（2026-12-18）。土台は Journey。白いガラスの面。
    index.html の @layer の外に置くので、こちらが優先される。
-   角は丸くしすぎない（本人の指摘 2026-12-18）。広い画面では左にメニューを立て、画面の幅いっぱいを使う */
+   ・角は丸くしすぎない
+   ・広い画面では、上の一列をやめて左のメニューにまとめる（なぎらの顔・タブ・日送り・うでまる・設定）。中身は幅いっぱい
+   ・レベル上げのゲージは出さない */
 [data-theme="journey"]{--radius:8px;--radius-sm:5px}
 [data-theme="journey"] .card,[data-theme="journey"] .tabbar,[data-theme="journey"] .taskpicker,
 [data-theme="journey"] .week-side > section,[data-theme="journey"] #pane-pc > section,[data-theme="journey"] #pane-sp > section{
   border-top:1px solid rgba(255,255,255,.95);border-radius:10px}
 [data-theme="journey"] .tabbar button[aria-selected="true"]{background:#dfe9f6;box-shadow:none}
-.top .brand{display:inline-flex;align-items:center;gap:8px}
-.brand-me{width:30px;height:30px;border-radius:8px;background:#fff;object-fit:cover;flex:none}
 #app{max-width:none}
+.jr-gauge{display:none !important}
+.top .brand{display:inline-flex;align-items:center;gap:8px}
+/* なぎらの顔: 切り抜かず、絵のまま置く（丸や四角で髪を切らない） */
+.brand-me{width:36px;height:36px;object-fit:contain;flex:none}
+.set-l{display:none}
 
-/* うでまるの帯（狭い画面）: 絵は左、ことばは右 */
-.ude{display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:10px;margin:6px 0 8px;padding:5px 12px 5px 6px;width:fit-content;max-width:100%;
-  background:rgba(255,255,255,.78);border:1px solid rgba(255,255,255,.95);border-radius:10px;
-  box-shadow:0 8px 24px -16px rgba(34,51,72,.5);font-size:13px;font-weight:600;color:#223348}
-.ude img{width:34px;height:34px;border-radius:8px;flex:none}
-@media (max-width:700px){.ude{font-size:12px}}
+/* うでまるのひとこと */
+.ude{display:flex;align-items:center;gap:8px;min-width:0}
+.ude-who{display:inline-flex;align-items:flex-end;gap:4px;flex:none}
+.ude-who img{width:34px;height:34px;border-radius:8px;object-fit:cover}
+.ude-who .ude-me{display:none}
+.ude-say{border:1px solid rgba(255,255,255,.95);background:rgba(255,255,255,.82);border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;color:#223348;
+  text-align:left;line-height:1.5;box-shadow:0 8px 24px -16px rgba(34,51,72,.5);cursor:pointer}
+.ude-say:disabled{cursor:default;opacity:1}
+.ude-say:not(:disabled):hover{background:#fff}
 
-/* 広い画面: 左にメニュー（なぎらの顔・タブ・うでまる）。中身は幅いっぱい */
+/* 狭い画面: 見出しの下にうでまるの帯 */
+@media (max-width:999px){
+  .top .spacer{display:none}
+  .top .dc-set-btn{order:2;margin-left:auto}
+  .top .tabbar{order:3}
+  .top .weeknav{order:4}
+  .ude{order:5;flex:0 0 100%;flex-direction:row-reverse;justify-content:flex-end}
+}
+@media (min-width:701px) and (max-width:999px){.top .tabbar{margin-left:0}}
+
+/* 広い画面: 左のメニュー */
 @media (min-width:1000px){
-  #app{margin:0;padding:0 18px 40px 206px}
-  #app::before{content:"";position:fixed;left:0;top:0;bottom:0;width:188px;z-index:0;
-    background:rgba(255,255,255,.74);backdrop-filter:blur(12px) saturate(1.15);border-right:1px solid rgba(255,255,255,.95);box-shadow:8px 0 24px -18px rgba(34,51,72,.5)}
-  .top .brand{position:fixed;left:14px;top:14px;z-index:2}
-  [data-theme="journey"] .top .tabbar{position:fixed;left:10px;top:62px;width:168px;z-index:2;margin:0;flex-direction:column;gap:2px;
-    background:none;border:0;box-shadow:none;backdrop-filter:none;border-radius:0;overflow:visible}
+  #app{margin:0;padding:14px 18px 40px 212px}
+  [data-theme="journey"] .top{position:fixed;left:0;top:0;bottom:0;width:194px;z-index:5;margin:0;padding:14px 10px 12px;
+    display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:10px;overflow-y:auto;
+    background:rgba(255,255,255,.76);backdrop-filter:blur(12px) saturate(1.15);border-right:1px solid rgba(255,255,255,.95);box-shadow:8px 0 24px -18px rgba(34,51,72,.5)}
+  .top .brand{padding:0 4px 4px;font-size:19px}
+  [data-theme="journey"] .top .tabbar{margin:0;flex:none;flex-direction:column;gap:2px;background:none;border:0;box-shadow:none;backdrop-filter:none;border-radius:0;overflow:visible}
   .top .tabbar button{flex:none;flex-direction:row;justify-content:flex-start;gap:10px;padding:9px 12px;font-size:13px;letter-spacing:.06em;border-radius:8px;position:relative}
   .top .tabbar button:hover{background:rgba(34,51,72,.06)}
   .top .tabbar .tbadge{position:static;margin-left:auto}
-  .ude{position:fixed;left:10px;bottom:12px;width:168px;max-width:none;z-index:2;margin:0;padding:0;flex-direction:column;align-items:flex-start;gap:6px;
-    background:none;border:0;box-shadow:none}
-  .ude #ude-say{position:relative;background:#fff;border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.5;box-shadow:0 6px 16px -10px rgba(34,51,72,.5)}
-  .ude #ude-say::after{content:"";position:absolute;left:22px;bottom:-6px;width:12px;height:12px;background:#fff;transform:rotate(45deg)}
-  .ude img{width:64px;height:64px;border-radius:12px}
+  /* 日送り: タブの下。Main 以外では場所だけ残して隠す（タブの位置が動かないように、タブより下に置いた） */
+  .top .weeknav.headdaynav{display:grid;grid-template-columns:28px 1fr 28px;gap:6px 4px;align-items:center;margin-top:6px;padding:10px 6px;border-top:1px solid rgba(34,51,72,.12)}
+  .top .weeknav.headdaynav .range{min-width:0;font-size:13px}
+  .top .weeknav.headdaynav .calwrap{grid-column:1 / 2;display:inline-flex}
+  .top .weeknav.headdaynav .thisweek{grid-column:2 / 4;width:100%;border-radius:8px}
+  .top .weeknav button{border-radius:8px}
+  .top .spacer{flex:1 1 auto;min-height:8px}
+  .ude{flex-direction:column;align-items:flex-start;gap:8px}
+  .ude-say{position:relative;width:100%;background:#fff;border:0;font-size:12px;padding:8px 10px;box-shadow:0 6px 16px -10px rgba(34,51,72,.5)}
+  .ude-say::after{content:"";position:absolute;left:24px;bottom:-5px;width:11px;height:11px;background:#fff;transform:rotate(45deg)}
+  .ude-who{gap:10px;padding-left:2px}
+  .ude-who img{width:56px;height:56px;border-radius:10px}
+  .ude-who .ude-me{display:block;width:auto;height:80px;border-radius:0;object-fit:contain}
+  .top .dc-set-btn{width:100%;height:auto;gap:8px;padding:7px 10px;border:0;background:none;border-radius:8px;flex-direction:row-reverse;justify-content:flex-end;font-size:12px;color:#44566A}
+  .top .dc-set-btn:hover{background:rgba(34,51,72,.06)}
+  .set-l{display:inline}
 }

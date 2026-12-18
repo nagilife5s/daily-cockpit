@@ -2183,13 +2183,15 @@ dcApplyLook();
 <div id="app">
 
   <header class="top">
-    <span class="brand"><img class="brand-me" src="chara/nagira-face.png" alt="" width="30" height="30">Cockpit</span>
-    <button class="dc-set-btn" id="settings-btn" type="button" aria-label="設定（見た目・壁紙・演出）" title="設定（見た目・壁紙・演出）">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/></svg>
-    </button>
-    <div class="jr-gauge" id="jr-gauge" aria-label="今日の進み具合"></div>
-    <!-- ヘッダーは「日送り」に専念する（2026-09-09 本人判断）。週送りは表の側へ、
-         週レンジ表示と再読み込み ↻ は廃止。PC 専用（SP はペイン内の #sp-head を使う） -->
+    <span class="brand"><img class="brand-me" src="chara/nagira-face.png" alt="" width="36" height="36">Cockpit</span>
+    <nav class="tabbar" role="tablist" id="tabs">
+      <button role="tab" data-mode="week"    data-icon="week"    aria-selected="true"  aria-controls="tab-week"><span class="tl">Main</span></button>
+      <button role="tab" data-mode="gtd"     data-icon="project" aria-selected="false" aria-controls="tab-gtd"><span class="tl">GTD</span><span class="tbadge" id="check-badge" hidden></span></button>
+      <button role="tab" data-mode="today"   data-icon="tick"    aria-selected="false" aria-controls="tab-today"><span class="tl">Day</span></button>
+      <button role="tab" data-mode="science" data-icon="beaker"  aria-selected="false" aria-controls="tab-science"><span class="tl">Science</span></button>
+      <button role="tab" data-mode="month"   data-icon="month"   aria-selected="false" aria-controls="tab-month"><span class="tl">Month</span></button>
+      <button role="tab" data-mode="often"   data-icon="often"   aria-selected="false" aria-controls="tab-often"><span class="tl">Docs</span></button>
+    </nav>
     <span class="weeknav headdaynav">
       <button class="arrow" id="pc-prev" aria-label="前の日">‹</button>
       <span class="range" id="pc-head">—</span>
@@ -2201,18 +2203,17 @@ dcApplyLook();
       <button id="pc-today" class="thisweek">今日</button>
     </span>
     <span class="spacer"></span>
-    <nav class="tabbar" role="tablist" id="tabs">
-      <button role="tab" data-mode="week"    data-icon="week"    aria-selected="true"  aria-controls="tab-week"><span class="tl">Main</span></button>
-      <button role="tab" data-mode="gtd"     data-icon="project" aria-selected="false" aria-controls="tab-gtd"><span class="tl">GTD</span><span class="tbadge" id="check-badge" hidden></span></button>
-      <button role="tab" data-mode="today"   data-icon="tick"    aria-selected="false" aria-controls="tab-today"><span class="tl">Day</span></button>
-      <button role="tab" data-mode="science" data-icon="beaker"  aria-selected="false" aria-controls="tab-science"><span class="tl">Science</span></button>
-      <button role="tab" data-mode="month"   data-icon="month"   aria-selected="false" aria-controls="tab-month"><span class="tl">Month</span></button>
-      <button role="tab" data-mode="often"   data-icon="often"   aria-selected="false" aria-controls="tab-often"><span class="tl">Docs</span></button>
-    </nav>
+    <!-- うでまるのひとこと（2026-12-18）。確認があるときは押すと開く。なぎらは隣に立つ -->
+    <div id="ude" class="ude">
+      <button type="button" id="ude-say" class="ude-say"></button>
+      <span class="ude-who"><img src="chara/udemaru.jpg" alt="うでまる" width="56" height="56"><img class="ude-me" src="chara/nagira-wave.png" alt="なぎら" width="41" height="80"></span>
+    </div>
+    <button class="dc-set-btn" id="settings-btn" type="button" aria-label="設定（見た目・壁紙・演出）" title="設定（見た目・壁紙・演出）"><span class="set-l">設定</span>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/></svg>
+    </button>
+    <div class="jr-gauge" id="jr-gauge" hidden></div>
   </header>
 
-  <!-- うでまるの帯（2026-12-18）。どのタブでも、今いちばん大事なことをひとこと -->
-  <div id="ude" class="ude"><span id="ude-say"></span><img src="chara/udemaru.jpg" alt="うでまる" width="34" height="34"></div>
 
   <!-- 和紙バナー: 山なみ（薄群青）×金の線画（回路・青海波・数式）。
        支給画像をもらい次第、この svg を画像に差し替える -->
@@ -4773,6 +4774,7 @@ function expStats() {
   return { exp: e, lv: l, into: e - lo, need: hi - lo };
 }
 function awardExp(t) {
+  return { gain: 0, leveled: false, lv: 1 };   /* レベル上げはやめた（2026-12-18） */
   var done = dcJ('dc.expDone', {});
   if (done[t.id]) return { gain: 0, leveled: false, lv: expStats().lv };
   var before = expStats();
@@ -4823,6 +4825,7 @@ function renderGauge() {
   var box = $('#jr-gauge');
   if (!box) return;
   box.textContent = '';
+  return;   /* ゲージとレベルは出さない（2026-12-18） */
   if (!gameTheme()) return;
   var date = state.selectedDate || realToday();
   var all = DUMMY_TASKS.filter(function (t) { return t.date === date && t.kind !== '🗑ゴミ箱'; });
@@ -8681,7 +8684,7 @@ function syncCheckBadge() {
   var b = $('#check-badge');
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
   var ban = $('#check-banner');
-  if (ban) { ban.hidden = !n; $('#check-banner-n').textContent = String(n); }
+  if (ban) ban.hidden = true;   /* うでまるのひとことに一本化（2026-12-18 本人の指摘） */
   udeSay();
   if (state.mode === 'gtd' && typeof renderGtdTab === 'function' && !document.querySelector('#gtd-root .dlg')) renderGtdTab();   /* 件数が来たら GTD の入口にも出す */
   /* ホーム画面のアイコン（PWA として追加した端末のみ。iOS は通知の許可が要る） */
@@ -9216,7 +9219,7 @@ function udeSay() {
   var g = (typeof gtdHeadline === 'function') ? gtdHeadline() : '';
   var msg = g || (n ? 'AIからの確認が ' + n + ' 件あるよ' : (left ? '今日のタスクは、あと ' + left + ' 件だよ' : '今日のタスクは全部おわり。おつかれさま'));
   if (state.loading || !state.week) msg = 'いま読み込んでいるよ';   /* 分かっていないことは言わない */
-  var e = $('#ude-say'); if (e) e.textContent = msg;
+  var e = $('#ude-say'); if (e) { e.textContent = msg; e.disabled = !n; e.title = n ? '押すと、AIからの確認を開きます' : ''; }
 }
 
 /* --- 全体 refresh --- */
@@ -9526,6 +9529,7 @@ document.addEventListener('visibilitychange', function () {
 
 function openCheck() { state.mode = 'check'; loadChecks(true); window.scrollTo(0, 0); withTransition(refresh); }
 $('#check-banner').addEventListener('click', openCheck);
+$('#ude-say').addEventListener('click', function () { if (checkCount()) openCheck(); });
 setTimeout(function () { loadChecks(true); }, 1500);   /* 週の読み込みを先に通す */
 
 /* タブ */
@@ -9714,7 +9718,7 @@ function renderSettings() {
     panel.appendChild(el('p', 'set-note', '全端末で使いたい壁紙は、画像を themes フォルダに入れて Claude に頼んでください（一覧に追加します）。'));
   }
 
-  sec('ゲーム演出');
+  sec('完了の演出');
   function toggle(label, key, onVal, offVal, def) {
     var l = el('label', 'set-tg');
     var cb = document.createElement('input'); cb.type = 'checkbox';
@@ -9724,19 +9728,7 @@ function renderSettings() {
     panel.appendChild(l);
   }
   toggle('完了のときの演出（COMPLETE など）', 'dc.fx', '1', '0', '1');
-  toggle('効果音（完了・レベルアップ）', 'dc.sound', '1', '0', '0');
-  panel.appendChild(el('p', 'set-note', '演出・ゲージ・レベルは Journey / Cockpit のときだけ出ます。'));
-
-  sec('記録（この端末）');
-  var st = expStats();
-  panel.appendChild(el('p', 'set-rec', 'LV ' + st.lv + '　経験値 ' + st.exp + '　連続クリア ' + streakNow() + '日'));
-  var rs = el('button', 'set-reset', '記録をリセット'); rs.type = 'button';
-  rs.addEventListener('click', function () {
-    if (!confirm('経験値・レベル・連続クリアの記録を消します。よろしいですか？')) return;
-    ['dc.exp', 'dc.expDone', 'dc.clears'].forEach(function (k) { dcLsSet(k, null); });
-    renderGauge(); renderSettings();
-  });
-  panel.appendChild(rs);
+  toggle('効果音（完了のとき）', 'dc.sound', '1', '0', '0');
 }
 function openSettings() {
   if (settingsEl) { closeSettings(); return; }

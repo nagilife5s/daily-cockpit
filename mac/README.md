@@ -5,7 +5,7 @@ Orca の各ボットの項目と「動いているか」を読み、3分おき�
 
 - 動かしている場所: `~/Library/Application Support/daily-cockpit/ainow.py`（この mac/ainow.py の写し。直したら写し直す）
 - 送るときの鍵: `~/.config/daily-cockpit/ainow.key`（Worker の Secret `AINOW_KEY` と同じもの。GitHub には載せない）
-- 定期実行: launchd の `com.nagira.daily-cockpit.ainow`（180秒おき）
+- 定期実行: launchd の `com.nagira.daily-cockpit.ainow`（終わって10秒後にまた起動。ほぼ動き続ける。2026-12-19 に180秒から変更）
 - 記録: `~/Library/Logs/daily-cockpit-ainow.log`
 - 送る中身を見るだけ: `/usr/bin/python3 mac/ainow.py --dry-run`
 

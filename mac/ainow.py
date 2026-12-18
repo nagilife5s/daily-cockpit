@@ -13,7 +13,7 @@
 おねがい: FOCUS のタスクで「おねがい」が押されると、Worker に「どのタスクか」と Notion のタスク名がたまる。
   この Mac が依頼の文を作り、うでまるのホームの会話へ送る。結果を Worker に返し、届いたときだけ Notion が変わる。
 
-launchd が180秒おきに動かす（mac/README.md）。1回起きると約3分のあいだ、15秒おきに返事を見て、60秒おきに状態を送る。
+launchd が、終わって10秒後にまた起動する（mac/README.md）。1回起きると約3分のあいだ、15秒おきに返事を見て、60秒おきに状態を送る。
 
 状態:
   ask  … 項目が「Needs you」（しんすけさんの返事待ち）
@@ -288,7 +288,7 @@ def main():
         print(json.dumps(p, ensure_ascii=False, indent=1))
         print('返事できる質問:', len(book), file=sys.stderr)
         return
-    # launchd は180秒おきに起こす。起きたら約3分のあいだ、15秒おきに返事を見て、60秒おきに状態を送る
+    # launchd は終わって10秒後にまた起こす。起きたら約3分のあいだ、15秒おきに返事を見て、60秒おきに状態を送る
     t0 = time.time()
     for n in range(12):
         force = False

@@ -16,20 +16,18 @@
 /* 見た目の設定（2026-10-26）。最初の描画前に反映してちらつかせない。
    テーマ: 無し=Washi / journey / cockpit。壁紙はテーマごとに1つ選べる（dc.wall.<テーマ> = id / none / custom） */
 var DC_WALLS = {
-  journey: [{ id: 'road',  name: 'ロードトリップ', css: 'url(themes/bg-journey.jpg)' },
+  journey: [{ id: 'sea',    name: '海',             css: 'url(themes/bg-journey-sea.jpg)' },
             { id: 'forest', name: '森と川',         css: 'url(themes/bg-journey-forest.jpg)' },
             { id: 'castle', name: '城',             css: 'url(themes/bg-journey-castle.jpg)' },
-            { id: 'sea',    name: '海',             css: 'url(themes/bg-journey-sea.jpg)' }],
-  block:   [{ id: 'desert', name: 'Desert',        css: 'url(themes/bg-block-desert.jpg)' }],
-  cockpit: [{ id: 'freedom', name: 'Freedom · Anime', css: 'url(themes/bg-cockpit-freedom.jpg)' },
-            { id: 'real',    name: 'Freedom · Real', css: 'url(themes/bg-cockpit-freedom-real.jpg)' }]
+            { id: 'road',  name: 'ロードトリップ', css: 'url(themes/bg-journey.jpg)' },
+            { id: 'desert', name: 'Desert',        css: 'url(themes/bg-block-desert.jpg)' },
+            { id: 'freedom', name: 'Freedom',      css: 'url(themes/bg-cockpit-freedom.jpg)' }]
 };
 function dcLs(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function dcLsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
 function dcApplyLook() {
   var t = dcLs('dc.theme'), h = document.documentElement;
-  if (t === 'ff') t = 'journey';   /* 旧名の読み替え（quest は廃止して Washi に戻る） */
-  if (t === 'journey' || t === 'cockpit' || t === 'block') h.dataset.theme = t; else { t = ''; delete h.dataset.theme; }
+  t = 'journey'; h.dataset.theme = t;   /* 見た目は1つにそろえた（2026-12-18）。切り替えるのは壁紙だけ */
   var css = '';
   if (t) {
     var id = dcLs('dc.wall.' + t), list = DC_WALLS[t], hit = null;
@@ -349,6 +347,7 @@ dcApplyLook();
   #shell[data-mode="journal"] #tab-journal,
   #shell[data-mode="project"] #tab-project,
   #shell[data-mode="often"]   #tab-often,
+  #shell[data-mode="gtd"]     #tab-gtd,
   #shell[data-mode="check"]   #tab-check { display: block; }
 
   section + section { margin-top: 18px; }
@@ -2177,6 +2176,8 @@ dcApplyLook();
   .ck-pend { display: block; margin-top: 10px; border: 0; background: transparent; color: var(--ink-3); font-size: var(--fs-xs); padding: 4px 2px; cursor: pointer; }
 }
 </style>
+<link rel="stylesheet" href="look.css">
+<link rel="stylesheet" href="gtd.css">
 </head>
 <body>
 <div id="app">
@@ -2202,15 +2203,16 @@ dcApplyLook();
     <span class="spacer"></span>
     <nav class="tabbar" role="tablist" id="tabs">
       <button role="tab" data-mode="week"    data-icon="week"    aria-selected="true"  aria-controls="tab-week"><span class="tl">Main</span></button>
-      <button role="tab" data-mode="check"   data-icon="bell"    aria-selected="false" aria-controls="tab-check"><span class="tl">Check</span><span class="tbadge" id="check-badge" hidden></span></button>
-      <button role="tab" data-mode="today"   data-icon="tick"    aria-selected="false" aria-controls="tab-today"><span class="tl">Setup</span></button>
+      <button role="tab" data-mode="gtd"     data-icon="project" aria-selected="false" aria-controls="tab-gtd"><span class="tl">GTD</span><span class="tbadge" id="check-badge" hidden></span></button>
+      <button role="tab" data-mode="today"   data-icon="tick"    aria-selected="false" aria-controls="tab-today"><span class="tl">Day</span></button>
       <button role="tab" data-mode="science" data-icon="beaker"  aria-selected="false" aria-controls="tab-science"><span class="tl">Science</span></button>
       <button role="tab" data-mode="month"   data-icon="month"   aria-selected="false" aria-controls="tab-month"><span class="tl">Month</span></button>
-      <button role="tab" data-mode="journal" data-icon="book"    aria-selected="false" aria-controls="tab-journal"><span class="tl">Journal</span></button>
-      <button role="tab" data-mode="project" data-icon="project" aria-selected="false" aria-controls="tab-project"><span class="tl">Projects</span></button>
       <button role="tab" data-mode="often"   data-icon="often"   aria-selected="false" aria-controls="tab-often"><span class="tl">Docs</span></button>
     </nav>
   </header>
+
+  <!-- うでまるの帯（2026-12-18）。どのタブでも、今いちばん大事なことをひとこと -->
+  <div id="ude" class="ude"><img src="chara/udemaru.jpg" alt="うでまる" width="34" height="34"><span id="ude-say"></span></div>
 
   <!-- 和紙バナー: 山なみ（薄群青）×金の線画（回路・青海波・数式）。
        支給画像をもらい次第、この svg を画像に差し替える -->
@@ -2422,9 +2424,11 @@ dcApplyLook();
           <button role="tab" data-tview="setup" aria-selected="true">Setup<span class="mini">朝</span></button>
           <button role="tab" data-tview="close" aria-selected="false">Close<span class="mini">夜</span></button>
           <button role="tab" data-tview="list" aria-selected="false">一覧<span class="mini">日ごと</span></button>
+          <button role="tab" data-tview="journal" aria-selected="false">Journal<span class="mini">日記</span></button>
         </div>
       </div>
       <div id="today-root"></div>
+      <div id="journal-root" hidden></div>
     </div>
 
     <div class="tab" id="tab-science">
@@ -2436,8 +2440,8 @@ dcApplyLook();
       <div id="month-root"></div>
     </div>
 
-    <div class="tab" id="tab-journal">
-      <div id="journal-root"></div>
+    <div class="tab" id="tab-gtd">
+      <div id="gtd-root"></div>
     </div>
     <div class="tab" id="tab-project">
       <div id="project-root"></div>
@@ -2454,6 +2458,7 @@ dcApplyLook();
 </div>
 
 <script src="api.js"></script>
+<script src="gtd.js"></script>
 <script>
 /* ==========================================================================
    0. 環境判定・検証フラグ
@@ -4966,7 +4971,7 @@ function showToast(msg, undoFn) {
    Docs タブ（検索語が消える）では触らない */
 setInterval(function () {
   if (pickerEl || document.querySelector('.dragging, .drag-card')) return;
-  if (state.mode === 'often' || state.mode === 'science' || state.loading) return;
+  if (state.mode === 'often' || state.mode === 'science' || state.mode === 'gtd' || state.loading) return;   /* GTD: 開いたカードの入力を消さない */
   /* 入力途中のタスク名を描き直しで消さない（2026-09-15） */
   if ($all('.quickadd input').some(function (i) { return i.value || i === document.activeElement; })) return;
   var running = DUMMY_TASKS.some(function (t) { return t.status === 'In Progress'; });
@@ -5489,6 +5494,8 @@ function renderTodayTab() {
   $all('#today-seg button').forEach(function (b) {
     b.setAttribute('aria-selected', String(b.dataset.tview === state.todayView));
   });
+  $('#journal-root').hidden = state.todayView !== 'journal';
+  if (state.todayView === 'journal') { renderJournalTab(); return; }
   if (state.todayView === 'list') { renderTodayList(root); return; }
   root.appendChild(todayHead(date));
 
@@ -8675,6 +8682,8 @@ function syncCheckBadge() {
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
   var ban = $('#check-banner');
   if (ban) { ban.hidden = !n; $('#check-banner-n').textContent = String(n); }
+  udeSay();
+  if (state.mode === 'gtd' && typeof renderGtdTab === 'function' && !document.querySelector('#gtd-root .dlg')) renderGtdTab();   /* 件数が来たら GTD の入口にも出す */
   /* ホーム画面のアイコン（PWA として追加した端末のみ。iOS は通知の許可が要る） */
   try {
     if (checks.data && navigator.setAppBadge) { n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); }
@@ -9024,7 +9033,7 @@ function jrEntry(rec) {
   art.appendChild(tx);
   if (body.length > 220) {
     var more = el('button', 'jr-more', open ? '▴ たたむ' : '▾ 続きを読む');
-    more.addEventListener('click', function () { state.jrOpen[rec.date] = !open; if (state.mode === 'today') renderTodayTab(); else renderJournalTab(); });
+    more.addEventListener('click', function () { state.jrOpen[rec.date] = !open; renderTodayTab(); });
     art.appendChild(more);
   }
   return art;
@@ -9037,7 +9046,7 @@ function renderJournalList(root) {
   var missing = months.filter(function (m) { return state.jrMonths[m] === undefined; });
   if (missing.length) {
     root.appendChild(el('div', 'stateband', '読み込み中…'));
-    missing.forEach(function (m) { jrEnsureMonth(m, function () { if (state.mode === 'journal') renderJournalTab(); }); });
+    missing.forEach(function (m) { jrEnsureMonth(m, function () { if (jrShown()) renderJournalTab(); }); });
     return;
   }
   var today = realToday();
@@ -9076,6 +9085,7 @@ function jrLoadOlder() {
   renderJournalTab();
 }
 
+function jrShown() { return state.mode === 'today' && state.todayView === 'journal'; }
 function renderJournalTab() {
   var root = $('#journal-root');
   var y = window.scrollY;
@@ -9124,7 +9134,7 @@ function renderJournalCal(root) {
     root.appendChild(el('div', 'stateband', '読み込み中…'));
     Store.getJournalMonth(ym, function (res) {
       state.jrMonths[ym] = res || [];
-      if (state.mode === 'journal' && state.jrYm === ym) withTransition(renderJournalTab);
+      if (jrShown() && state.jrYm === ym) withTransition(renderJournalTab);
     }, function () {
       delete state.jrMonths[ym];
       if (state.mode !== 'journal') return;
@@ -9199,14 +9209,27 @@ function renderJournalCal(root) {
   root.appendChild(wrap);
 }
 
+/* うでまるの帯: 今いちばん大事なことを1つだけ言う（2026-12-18） */
+function udeSay() {
+  var n = (typeof checkCount === 'function') ? checkCount() : 0, td = realToday();
+  var left = DUMMY_TASKS.filter(function (t) { return t.date === td && t.status !== 'Done'; }).length;
+  var g = (typeof gtdHeadline === 'function') ? gtdHeadline() : '';
+  var msg = g || (n ? 'AIからの確認が ' + n + ' 件あるよ' : (left ? '今日のタスクは、あと ' + left + ' 件だよ' : '今日のタスクは全部おわり。おつかれさま'));
+  if (state.loading || !state.week) msg = 'いま読み込んでいるよ';   /* 分かっていないことは言わない */
+  var e = $('#ude-say'); if (e) e.textContent = msg;
+}
+
 /* --- 全体 refresh --- */
 function refresh() {
   $('#shell').dataset.mode = state.mode;
   syncGridModeButtons();                            /* Main タブ「Day／Week／学校全体」の出し分け（2026-09-09・09-18） */
   document.body.dataset.mode = state.mode;         /* 週ナビの出し分け（Week 以外は隠す）に使う */
   $all('#tabs button').forEach(function (b) {
-    b.setAttribute('aria-selected', String(b.dataset.mode === state.mode));
+    /* Projects の詳しい画面と Check は GTD の中の画面（2026-12-18） */
+    var m = (state.mode === 'project' || state.mode === 'check') ? 'gtd' : state.mode;
+    b.setAttribute('aria-selected', String(b.dataset.mode === m));
   });
+  udeSay();
   /* ヘッダー（週レンジ・バナーの筆文字）はどのタブでも最新にしておく */
   /* 週レンジはヘッダーと表の見出し行の両方に出す（.js-wk-range。2026-09-09） */
   var rangeTxt = state.weekStart ? md(state.weekStart) + '〜' + md(addDays(state.weekStart, 4)) : '—';
@@ -9227,7 +9250,7 @@ function refresh() {
   if (state.mode === 'science') { renderScienceTab(); return; }
   if (state.mode === 'project') { renderProjectTab(); return; }
   if (state.mode === 'month') { renderMonthTab(); return; }
-  if (state.mode === 'journal') { renderJournalTab(); return; }
+  if (state.mode === 'gtd') { renderGtdTab(); return; }
   if (state.mode === 'often') { renderDocsTab(); return; }
   if (state.mode === 'check') { renderCheckTab(); return; }
   syncCheckBadge();
@@ -9501,7 +9524,8 @@ document.addEventListener('visibilitychange', function () {
 });
 
 
-$('#check-banner').addEventListener('click', function () { $('#tabs button[data-mode="check"]').click(); });
+function openCheck() { state.mode = 'check'; loadChecks(true); window.scrollTo(0, 0); withTransition(refresh); }
+$('#check-banner').addEventListener('click', openCheck);
 setTimeout(function () { loadChecks(true); }, 1500);   /* 週の読み込みを先に通す */
 
 /* タブ */
@@ -9524,7 +9548,6 @@ $('#tabs').addEventListener('click', function (e) {
   }
   if (state.mode === 'project') { state.projects = null; state.projectBodies = {}; state.projectDetail = {}; state.pjAddOpen = false; }  /* タブに入るたび Notion から取り直す */
   if (state.mode === 'month') { state.months = {}; state.monthYm = null; state.monthSel = null; }   /* 〃（今月に戻す） */
-  if (state.mode === 'journal') { state.jrMonths = {}; state.jrUntil = null; state.jrQuery = ''; }   /* タブに入るたび取り直す */
   if (state.mode === 'check') loadChecks(true);   /* タブに入るたび取り直す（2026-11-11） */
   if (state.mode === 'often') { state.docsHome = null; state.docResults = null; state.docQuery = ''; state.docOpenId = null; state.docKinds = {}; state.docKindOpen = null; state.docBodies = {}; }  /* 〃 */
   if (state.mode === 'science') { state.science = null; state.sciError = ''; state.sciDetail = {}; state.sciLessons = null; state.sciLessonsError = ''; state.sciSel = null; }  /* 〃 */
@@ -9537,6 +9560,7 @@ $('#today-seg').addEventListener('click', function (e) {
   if (!b || b.dataset.tview === state.todayView) return;
   if (b.dataset.tview === 'list') { openTodayList(); return; }
   state.todayView = b.dataset.tview;
+  if (state.todayView === 'journal') { state.jrMonths = {}; state.jrUntil = null; state.jrQuery = ''; }   /* 入るたび取り直す */
   withTransition(renderTodayTab);
 });
 
@@ -9631,20 +9655,6 @@ function renderSettings() {
   panel.appendChild(head);
 
   function sec(title) { var h = el('h3', 'set-h', title); panel.appendChild(h); }
-
-  sec('Theme');
-  var tiles = el('div', 'set-tiles');
-  THEME_TILES.forEach(function (tl) {
-    var b = el('button', 'set-tile'); b.type = 'button';
-    b.setAttribute('aria-pressed', String(tl.key === theme));
-    var sw = el('i', 'sw'); sw.style.background = tl.sw;
-    b.appendChild(sw);
-    var tx = el('span', 'tx'); tx.appendChild(el('b', null, tl.name)); tx.appendChild(el('small', null, tl.sub));
-    b.appendChild(tx);
-    b.addEventListener('click', function () { dcLsSet('dc.theme', tl.key || null); lookChanged(); });
-    tiles.appendChild(b);
-  });
-  panel.appendChild(tiles);
 
   sec('壁紙');
   if (!theme) {

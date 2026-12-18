@@ -172,6 +172,22 @@
       else fail(r && r.msg);
     }).withFailureHandler(function () { fail(); }).answerAi(p.rk, p.qi, p.oi);
   }
+  /* AIの様子で決まる列（2026-12-18）。質問が出ている → REVIEW、動いている・返事を押した → DOING。
+     Notion の状態は書き換えない（見せる場所だけ変える）。知らせが古いときは使わない */
+  function aiCol(a) {
+    if (!a || aiStale()) return '';
+    if (a.state === 'run') return 'DOING';
+    if (a.state !== 'ask') return '';
+    var qs = (a.qs || []).filter(function (x) { return (x.opts || []).length; }), open = 0, n = 0;
+    (a.qs || []).forEach(function (x, qi) {
+      if (!(x.opts || []).length) return;
+      n++;
+      if (!(typeof x.sent === 'number' || (a.rk && going(a.rk, qi) >= 0))) open++;
+    });
+    return n && !open && qs.length === (a.qs || []).length ? 'DOING' : 'REVIEW';   /* 全部に返事を押したら、すぐ DOING へ */
+  }
+  function viewCol(t) { var c = colOf(t); if (!c || c === 'DONE') return c; return aiCol(aiFor(t)) || c; }
+  function looseCol(a) { return aiCol(a) || AI_COL[a.state]; }
   function aiCard(a) {
     var st = aiStale() ? '' : a.state;
     return '<div class="k notask ' + (st === 'ask' ? 'ask ' : '') + (st === 'stop' ? 'stop' : '') + '">' +
@@ -187,12 +203,12 @@
       (k && !NOIMG[k] ? '<img src="chara/' + k + '.jpg" alt="' + nm + '">' : '<span class="noimg">' + (k ? nm.charAt(0) : 'AI') + '</span>') + '</span>';
   }
   function moves(t) {
-    var c0 = colOf(t), auto = laneOf(t) === 'auto';
+    var c0 = viewCol(t), auto = laneOf(t) === 'auto';
     return '<div class="menu">' + COLS.filter(function (c) { return c !== c0; }).map(function (c) { return '<button data-to="' + c + '">' + c + '</button>'; }).join('') +
       '<button data-golane="' + (auto ? 'focus' : 'auto') + '">' + (auto ? '↑ FOCUS' : '↓ AUTOPILOT') + '</button>' + (auto ? '<button data-repick="1">AIを選び直す</button>' : '') + '</div>';
   }
   function card(t) {
-    var c = colOf(t), id = pid(t), pn = pname(id);
+    var c = viewCol(t), id = pid(t), pn = pname(id);
     var memo = String(t.naiyo || '').split('\n')[0];
     var note = ['DOING', 'REVIEW', 'WAITING'].indexOf(c) >= 0 && memo ? '<p>' + E(memo) + '</p>' : '';
     var d = t.deadline;
@@ -242,13 +258,13 @@
 
     var count = {};
     function list(c, lane) {
-      return onBoard.filter(function (t) { return shown(t) && colOf(t) === c && laneOf(t) === lane; })
+      return onBoard.filter(function (t) { return shown(t) && viewCol(t) === c && laneOf(t) === lane; })
         .sort(function (a, b) { return (a.deadline || '9').localeCompare(b.deadline || '9') || ((a.order == null ? 1e9 : a.order) - (b.order == null ? 1e9 : b.order)) || String(a.name).localeCompare(String(b.name), 'ja'); });
     }
     var loose = S.sel ? [] : aiLoose(), stale = aiStale();
     COLS.forEach(function (c) {
-      count[c] = onBoard.filter(function (t) { return shown(t) && colOf(t) === c && (S.view === 'ALL' || laneOf(t) === (S.view === 'FOCUS' ? 'focus' : 'auto')); }).length +
-        (S.view === 'FOCUS' ? 0 : loose.filter(function (a) { return AI_COL[a.state] === c; }).length);
+      count[c] = onBoard.filter(function (t) { return shown(t) && viewCol(t) === c && (S.view === 'ALL' || laneOf(t) === (S.view === 'FOCUS' ? 'focus' : 'auto')); }).length +
+        (S.view === 'FOCUS' ? 0 : loose.filter(function (a) { return looseCol(a) === c; }).length);
     });
     function nAi(k) { return aiItems().filter(function (a) { return a.state === k; }).length; }
     var fresh = !AI.data ? 'AIの今は、まだ届いていません' : (dur(aiAge()) + '前の情報' + (stale ? '。今の状態は分かりません' : ''));
@@ -256,7 +272,7 @@
     if (cols.indexOf(S.cur) < 0) S.cur = 'TODAY';
     function lane(k, label) {
       return '<div class="row lane ' + k + '"><div class="lb">' + (k === 'focus' ? '<img src="chara/nagira-face.png" alt="自分">' : '') + '<span class="en">' + label + '</span></div>' + cols.map(function (c) {
-        var cards = list(c, k).map(card).concat(k === 'auto' ? loose.filter(function (a) { return AI_COL[a.state] === c; }).map(aiCard) : []);
+        var cards = list(c, k).map(card).concat(k === 'auto' ? loose.filter(function (a) { return looseCol(a) === c; }).map(aiCard) : []);
         var cap = (c in CAP) && !S.more[c] ? CAP[c] : cards.length, rest = cards.length - cap;
         return '<div class="cell ' + (S.cur === c ? 'cur' : '') + '" data-col="' + c + '" data-lane="' + k + '">' + cards.slice(0, cap).join('') +
           (rest > 0 ? '<button class="morebtn" data-more-col="' + c + '">' + (cap ? 'ほか ' + rest + ' 件' : rest + ' 件を見る') + ' ▾</button>' :
@@ -415,5 +431,5 @@
   window.renderGtdTab = render;
   window.gtdHeadline = function () { return ''; };
   /* 確認用（自動テストから使う） */
-  window.GTD = { state: S, move: move, colOf: colOf, laneOf: laneOf, ai: AI, loadAi: loadAi, aiStale: aiStale };
+  window.GTD = { state: S, move: move, colOf: colOf, laneOf: laneOf, viewCol: viewCol, ai: AI, loadAi: loadAi, aiStale: aiStale };
 })();

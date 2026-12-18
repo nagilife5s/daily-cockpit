@@ -118,6 +118,7 @@
     google.script.run.withSuccessHandler(function (d) {
       AI.data = d || null; AI.got = Date.now();
       if (state.mode === 'gtd' && !S.pick) render();
+      if (typeof udeSay === 'function') udeSay();
     }).withFailureHandler(function () {}).getAiNow();
   }
   function botFace(name, a) {
@@ -414,5 +415,5 @@
   window.renderGtdTab = render;
   window.gtdHeadline = function () { return ''; };
   /* 確認用（自動テストから使う） */
-  window.GTD = { state: S, move: move, colOf: colOf, laneOf: laneOf, ai: AI };
+  window.GTD = { state: S, move: move, colOf: colOf, laneOf: laneOf, ai: AI, loadAi: loadAi, aiStale: aiStale };
 })();

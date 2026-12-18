@@ -2176,8 +2176,8 @@ dcApplyLook();
   .ck-pend { display: block; margin-top: 10px; border: 0; background: transparent; color: var(--ink-3); font-size: var(--fs-xs); padding: 4px 2px; cursor: pointer; }
 }
 </style>
-<link rel="stylesheet" href="look.css?v=20261218g">
-<link rel="stylesheet" href="gtd.css?v=20261218g">
+<link rel="stylesheet" href="look.css?v=20261218h">
+<link rel="stylesheet" href="gtd.css?v=20261218h">
 </head>
 <body>
 <div id="app">
@@ -2465,8 +2465,8 @@ dcApplyLook();
   </main>
 </div>
 
-<script src="api.js?v=20261218g"></script>
-<script src="gtd.js?v=20261218g"></script>
+<script src="api.js?v=20261218h"></script>
+<script src="gtd.js?v=20261218h"></script>
 <script>
 /* ==========================================================================
    0. 環境判定・検証フラグ
@@ -9235,16 +9235,43 @@ function renderJournalCal(root) {
 }
 
 /* うでまるの帯: 今いちばん大事なことを1つだけ言う（2026-12-18） */
-function udeSay() {
-  var n = (typeof checkCount === 'function') ? checkCount() : 0, td = realToday();
-  var left = DUMMY_TASKS.filter(function (t) { return t.date === td && t.status !== 'Done'; }).length;
+/* うでまるのひとこと（2026-12-18 増やした）。言えることを大事な順に並べ、2つ以上あれば10秒ごとに順番に言う。
+   AIからの確認／次の予定まであと何分／AIの返事待ち／止まっているAI／今日のタスクの残り。分かっていないことは言わない */
+var udeTurn = 0, udeAct = null;
+function udeLines() {
+  var L = [], n = (typeof checkCount === 'function') ? checkCount() : 0, td = realToday();
   var g = (typeof gtdHeadline === 'function') ? gtdHeadline() : '';
-  var msg = g || (n ? 'AIからの確認が ' + n + ' 件あるよ' : (left ? '今日のタスクは、あと ' + left + ' 件だよ' : '今日のタスクは全部おわり。おつかれさま'));
-  if (state.loading || !state.week) msg = 'いま読み込んでいるよ';   /* 分かっていないことは言わない */
-  var e = $('#ude-say'); if (e) { e.textContent = msg; e.disabled = !n; e.title = n ? '押すと、AIからの確認を開きます' : ''; }
-  /* なぎらの立ち姿は、知らせ（AIからの確認）があるときだけ出す（2026-12-18） */
-  var u = $('#ude'); if (u) u.classList.toggle('has-note', !!n && !(state.loading || !state.week));
+  if (g) L.push({ t: g });
+  if (n) L.push({ t: 'AIからの確認が ' + n + ' 件あるよ', act: 'check', tip: '押すと、AIからの確認を開きます' });
+  var now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+  var rows = (sideDayCache.date === td ? sideDayCache.rows : []).filter(function (r) { return r.time && hmToMin(r.time) > nm; })
+    .sort(function (a, b) { return hmToMin(a.time) - hmToMin(b.time); });
+  if (rows.length) {
+    var d = hmToMin(rows[0].time) - nm;
+    if (d <= 120) L.push({ t: '次は ' + rows[0].time + ' から「' + rows[0].name + '」。あと ' + (d >= 60 ? Math.floor(d / 60) + ' 時間 ' + (d % 60 ? (d % 60) + ' 分' : '') : d + ' 分') + 'だよ' });
+  }
+  if (window.GTD && GTD.loadAi) {
+    GTD.loadAi();
+    var its = GTD.aiStale() ? [] : ((GTD.ai.data && GTD.ai.data.items) || []);
+    var ask = its.filter(function (a) { return a.state === 'ask'; }).length, stop = its.filter(function (a) { return a.state === 'stop'; }).length;
+    if (ask) L.push({ t: 'AIが返事を待っているよ（' + ask + ' 件）', act: 'gtd', tip: '押すと、GTDを開きます' });
+    if (stop) L.push({ t: '止まっているAIが ' + stop + ' いるよ', act: 'gtd', tip: '押すと、GTDを開きます' });
+  }
+  var left = DUMMY_TASKS.filter(function (t) { return t.date === td && t.status !== 'Done'; }).length;
+  if (left) L.push({ t: '今日のタスクは、あと ' + left + ' 件だよ' });
+  else if (!L.length) L.push({ t: '今日のタスクは全部おわり。おつかれさま' });
+  return L;
 }
+function udeSay() {
+  var loading = state.loading || !state.week, n = (typeof checkCount === 'function') ? checkCount() : 0;
+  var L = loading ? [{ t: 'いま読み込んでいるよ' }] : udeLines();   /* 分かっていないことは言わない */
+  var m = L[udeTurn % L.length];
+  udeAct = m.act || null;
+  var e = $('#ude-say'); if (e) { e.textContent = m.t; e.disabled = !m.act; e.title = m.tip || ''; }
+  /* なぎらの立ち姿は、知らせ（AIからの確認）があるときだけ出す（2026-12-18） */
+  var u = $('#ude'); if (u) u.classList.toggle('has-note', !!n && !loading);
+}
+setInterval(function () { if (!document.hidden) { udeTurn++; udeSay(); } }, 10000);
 
 /* 左のメニューの「今日の予定」（2026-12-18）。どのタブにいても、次が何時間目の何かが分かるように。
    読み込んだ週に今日が入っているときに控えておき、別の週を見ていても今日の分を出す */
@@ -9607,7 +9634,10 @@ document.addEventListener('visibilitychange', function () {
 
 function openCheck() { state.mode = 'check'; loadChecks(true); window.scrollTo(0, 0); withTransition(refresh); }
 $('#check-banner').addEventListener('click', openCheck);
-$('#ude-say').addEventListener('click', function () { if (checkCount()) openCheck(); });
+$('#ude-say').addEventListener('click', function () {
+  if (udeAct === 'check' && checkCount()) openCheck();
+  else if (udeAct === 'gtd') { var b = document.querySelector('#tabs button[data-mode="gtd"]'); if (b) b.click(); }
+});
 setTimeout(function () { loadChecks(true); }, 1500);   /* 週の読み込みを先に通す */
 
 /* タブ */

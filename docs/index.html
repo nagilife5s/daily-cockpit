@@ -4894,7 +4894,7 @@ function celebrate(t, aw) {
   if (g) { g.classList.remove('pulse'); void g.offsetWidth; g.classList.add('pulse'); }
 }
 
-function finishTask(t, soon) { t = liveTask(t); var snap = taskSnap(t); settleSession(t); t.status = 'Done'; syncWeekTask(t);
+function finishTask(t, soon) { t = liveTask(t); var snap = taskSnap(t); settleSession(t); t.status = 'Done'; t.doneDate = realToday(); syncWeekTask(t);
                          Store.updateTask(t.id, { status: 'Done', spentMin: t.spentMin || 0, sessionStart: null }); var aw = awardExp(t); trackClear(t.date);
                          if (soon) rerenderTasksSoon(function () { celebrate(t, aw); }); else { rerenderTasks(); celebrate(t, aw); }
                          showToast('「' + t.name + '」を完了にしました', function () { restoreTask(t, snap); }); }

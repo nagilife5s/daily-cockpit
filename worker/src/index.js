@@ -350,7 +350,8 @@ function mapTask_(pg) {
     mikomi: propNumber_(p['だいたい見込み時間']),
     spentMin: propNumber_(p['累積実績(分)']) || 0,
     order: propNumber_(p['並び順']),
-    naiyo: propText_(p['タスク内容']),   /* GTDタブのカードに1行目を出す（2026-12-18） */
+    naiyo: propText_(p['タスク内容']),
+    doneDate: (toJst_(propDateRaw_(p['完了日'])) || {}).date || null,   /* 完了にした日（2026-12-18） */   /* GTDタブのカードに1行目を出す（2026-12-18） */
     startedAt,
     projectIds: propRelation_(p['PROJECT'])
   };
@@ -715,7 +716,8 @@ function createApi(env) {
         queryAll_('nagi', { filter: dateRange_('日付', lo, hi), sorts: [{ property: '日付', direction: 'ascending' }] }),
         queryAll_('task', { filter: { or: [
           { property: 'status', status: { does_not_equal: 'Done' } },
-          dateRange_('実施予定日', lo, hi)
+          dateRange_('実施予定日', lo, hi),
+          dateRange_('完了日', lo, hi)   /* 今週終えたもの（予定日が古くても出す） */
         ] } }),
         queryAll_('journal', { filter: dateRange_('日付', lo, hi) }),
         projectNames_(),
@@ -1132,7 +1134,11 @@ function createApi(env) {
         if (!name) throw new Error('タスク名が空です');
         props['名前'] = { title: [{ text: { content: name.slice(0, 2000) } }] };
       }
-      if ('status' in patch)   props['status']       = { status: patch.status ? { name: patch.status } : null };
+      if ('status' in patch) {
+        props['status'] = { status: patch.status ? { name: patch.status } : null };
+        /* 完了にした日を残す。完了を取り消したら消す（GTDタブの DONE 列用。2026-12-18） */
+        props['完了日'] = patch.status === 'Done' ? { date: { start: todayJst_() } } : { date: null };
+      }
       if ('date' in patch)     props['実施予定日']   = patch.date ? { date: { start: patch.date } } : { date: null };
       if ('kind' in patch)     props['タスク種別']   = patch.kind ? { select: { name: patch.kind } } : { select: null };
       if ('assignee' in patch) props['担当']         = { select: { name: patch.assignee === 'AI' ? 'AI' : '自分' } };

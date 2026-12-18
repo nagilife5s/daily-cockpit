@@ -4,7 +4,7 @@
      動かすと Store.updateTask で Notion に書く。期限は動かしても変えない。
    ★「AIの今」（動いている・返事待ちの印、タスクのないAIの仕事）と「どのAIに任せたか」は、まだつないでいない。
    列の決め方:
-     DONE    … status が Done（今週の分だけ）
+     DONE    … status が Done で、完了日が今週（完了日が無ければ実施予定日で見る）
      REVIEW  … status が 確認待ち
      WAITING … タスク種別が ☎連絡待ち
      DOING   … status が In Progress か 中断
@@ -43,7 +43,7 @@
   /* どの列か。null は「ボードに出さない」（下の一覧か、対象外） */
   function colOf(t) {
     if (t.kind === K_TRASH || t.kind === K_DOC) return null;
-    if (t.status === 'Done') return (t.date && t.date >= weekStart()) ? 'DONE' : null;
+    if (t.status === 'Done') { var dd = t.doneDate || t.date; return (dd && dd >= weekStart()) ? 'DONE' : null; }   /* 完了日がまだ無い古い完了は実施予定日で見る */
     if (t.status === ST_REVIEW) return 'REVIEW';
     if (t.kind === K_WAIT) return 'WAITING';
     if (t.status === 'In Progress' || t.status === '中断') return 'DOING';
@@ -205,7 +205,7 @@
         else if (t.status === 'Done' || t.status === ST_REVIEW) t.status = 'Not Started';
         t.kind = K_WAIT; patch.kind = K_WAIT;
       }
-      else if (col === 'DONE') { settle(); t.status = 'Done'; }
+      else if (col === 'DONE') { settle(); t.status = 'Done'; t.doneDate = td; }
       if (t.status !== snap.status) patch.status = t.status;
     }
     syncWeekTask(t);

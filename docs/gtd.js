@@ -2,7 +2,8 @@
    上の段 FOCUS＝自分の手でやる／下の段 AUTOPILOT＝AIに任せている。右へ動かすと進み、上下に動かすと担当が替わる。
    ★タスクは本物（index.html の DUMMY_TASKS ＝ Notion の DB_TASK を読んだもの。?mock=1 のときだけ見本）。
      動かすと Store.updateTask で Notion に書く。期限は動かしても変えない。
-   ★「AIの今」（動いている・返事待ちの印、タスクのないAIの仕事）と「どのAIに任せたか」は、まだつないでいない。
+   ★「AIの今」（動いている・返事待ちの印、タスクのないAIの仕事）は、まだつないでいない。
+     どのAIに任せたかは DB_TASK の「担当AI」（ボットの名前）。AUTOPILOT へ移すときに選ぶ。
    列の決め方:
      DONE    … status が Done で、完了日が今週（完了日が無ければ実施予定日で見る）
      REVIEW  … status が 確認待ち
@@ -28,7 +29,7 @@
     today: svg('<circle cx="8" cy="8" r="3" fill="#fff"/><path d="M8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>')
   };
 
-  var S = { filter: 'すべて', sel: null, view: 'ALL', cur: 'TODAY', menu: null };
+  var S = { filter: 'すべて', sel: null, view: 'ALL', cur: 'TODAY', menu: null, pick: null };
   var prev = {}, drag = null, wired = false, pjAsked = false;
 
   function E(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -82,7 +83,7 @@
   function moves(t) {
     var c0 = colOf(t), auto = laneOf(t) === 'auto';
     return '<div class="menu">' + COLS.filter(function (c) { return c !== c0; }).map(function (c) { return '<button data-to="' + c + '">' + c + '</button>'; }).join('') +
-      '<button data-golane="' + (auto ? 'focus' : 'auto') + '">' + (auto ? '↑ FOCUS' : '↓ AUTOPILOT') + '</button></div>';
+      '<button data-golane="' + (auto ? 'focus' : 'auto') + '">' + (auto ? '↑ FOCUS' : '↓ AUTOPILOT') + '</button>' + (auto ? '<button data-repick="1">AIを選び直す</button>' : '') + '</div>';
   }
   function card(t) {
     var c = colOf(t), id = pid(t), pn = pname(id);
@@ -167,7 +168,12 @@
       (later.length ? '<details><summary>明日以降の予定（' + later.length + '）</summary>' + rows(later, true) + '</details>' : '') +
       (some.length ? '<details><summary>いつかやる（' + some.length + '）</summary>' + rows(some, false) + '</details>' : '') + '</div>';
     var main = R.querySelector('.gmain');
-    if (!main) { R.innerHTML = '<div class="gmain"></div>'; main = R.querySelector('.gmain'); }
+    if (!main) { R.innerHTML = '<div class="gmain"></div><div class="layer"></div>'; main = R.querySelector('.gmain'); }
+    /* AUTOPILOT へ移すときは、どのAIかを選ぶ。担当が替わるだけで、AIへの依頼は出ない */
+    R.querySelector('.layer').innerHTML = S.pick && byId(S.pick.id) ? '<div class="veil"></div><div class="dlg" role="dialog" aria-label="どのAIに任せるか"><button class="close">やめる</button><h5>どのAIに任せますか</h5>' +
+      '<div>担当が替わるだけで、AIへの依頼は出ません。</div><div class="pick">' + Object.keys(NAME).map(function (w) {
+        return '<button data-ai="' + w + '">' + (NOIMG[w] ? '<span class="noimg">' + NAME[w].charAt(0) + '</span>' : '<img src="chara/' + w + '.jpg" alt="">') + NAME[w] + '</button>';
+      }).join('') + '</div></div>' : '';
     var wasOpen = [].map.call(main.querySelectorAll('details'), function (d) { return d.open; });
     main.innerHTML = html;
     [].forEach.call(main.querySelectorAll('details'), function (d, i) { if (wasOpen[i]) d.open = true; });
@@ -184,16 +190,19 @@
   }
 
   /* 右へ＝列、上下＝担当。期限は変えない。書くのは status／実施予定日／タスク種別／担当／時間の記録だけ */
-  function move(id, col, lane) {
+  function move(id, col, lane, ai) {
     var t = byId(id); if (!t) return;
-    var from = colOf(t), cc = col && col !== from, cl = lane && lane !== laneOf(t);
-    S.menu = null;
-    if (!cc && !cl) { render(); return; }
-    if (cc && col === 'DONE' && !cl) { finishTask(t); return; }   /* 完了はいつもの完了と同じ動き（演出・取り消しつき） */
+    if (lane === 'auto' && laneOf(t) !== 'auto' && !ai) { S.menu = null; S.pick = { id: id, col: col }; render(); return; }   /* 先にどのAIかを選ぶ */
+    var from = colOf(t), cc = col && col !== from, cl = lane && lane !== laneOf(t), oldAi = t.ai || null;
+    var newAi = lane === 'focus' ? null : (ai ? NAME[ai] : oldAi), ca = newAi !== oldAi;
+    S.menu = null; S.pick = null;
+    if (!cc && !cl && !ca) { render(); return; }
+    if (cc && col === 'DONE' && !cl && !ca) { finishTask(t); return; }   /* 完了はいつもの完了と同じ動き（演出・取り消しつき） */
     var snap = taskSnap(t), patch = {}, td = today();
     function settle() { if (t.status === 'In Progress') { settleSession(t); patch.spentMin = t.spentMin || 0; patch.sessionStart = null; } }
     function toToday() { if (!t.date || t.date > td) { t.date = td; t.period = null; t.time = null; patch.date = td; } }
     if (cl) { t.assignee = lane === 'auto' ? 'AI' : '自分'; patch.assignee = t.assignee; }
+    if (ca) { t.ai = newAi; patch.ai = newAi; }
     if (cc) {
       if (from === 'WAITING' && col !== 'DONE') { t.kind = K_NEXT; patch.kind = K_NEXT; }
       if (col === 'INBOX') { settle(); t.status = 'Not Started'; t.date = null; t.period = null; t.time = null; patch.date = null; }
@@ -211,8 +220,11 @@
     syncWeekTask(t);
     Store.updateTask(t.id, patch);
     render();
-    var who = lane === 'auto' ? 'AI' : '自分';
-    showToast(cl ? '「' + t.name + '」の担当を' + who + 'へ' + (cc ? '、' + col + 'へ' : '') : '「' + t.name + '」を ' + col + ' へ', function () { restoreTask(t, snap); });
+    var who = lane === 'focus' ? '自分' : (newAi || 'AI');
+    showToast((cl || ca) ? '「' + t.name + '」の担当を' + who + 'へ' + (cc ? '、' + col + 'へ' : '') : '「' + t.name + '」を ' + col + ' へ', function () {
+      if (ca) { var lt = byId(id); if (lt) lt.ai = oldAi; Store.updateTask(id, { ai: oldAi }); }
+      restoreTask(t, snap);
+    });
   }
   function tip(elm) {
     var R = root(), old = R.querySelector('.tip'); if (old) old.remove();
@@ -234,6 +246,10 @@
       var x, k;
       if ((x = c('[data-tip]')) && !c('.k .nm')) { tip(x); return; }
       tip(null);
+      if (c('.veil,.close')) { S.pick = null; render(); return; }
+      if ((x = c('[data-ai]'))) { var p = S.pick; move(p.id, p.col, 'auto', x.dataset.ai); return; }
+      if (c('.dlg')) return;
+      if (c('[data-repick]')) { S.pick = { id: c('.k').dataset.id, col: null }; S.menu = null; render(); return; }
       if ((x = c('[data-golane]'))) { k = x.closest('.k'); move(k.dataset.id, null, x.dataset.golane); return; }
       if ((x = c('[data-to]'))) { k = x.closest('.k'); move(k.dataset.id, x.dataset.to); return; }
       if ((x = c('.mv'))) { var mid = x.closest('.k').dataset.id; S.menu = S.menu === mid ? null : mid; render(); return; }
@@ -253,7 +269,7 @@
       e.preventDefault(); k.classList.remove('over');
       if (byId(drag)) move(drag, k.dataset.col, k.dataset.lane);
     });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.menu && state.mode === 'gtd') { S.menu = null; render(); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (S.menu || S.pick) && state.mode === 'gtd') { S.menu = S.pick = null; render(); } });
   }
 
   window.renderGtdTab = render;

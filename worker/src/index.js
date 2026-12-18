@@ -319,6 +319,7 @@ function mapSchoolLesson_(pg) {
   };
 }
 
+const AI_NAMES = ['ブキヤさん', 'ジーティーくん', 'ポストちゃん', 'ラボくん', 'こよみさん', 'スライドくん', 'ミチルベさん', 'たよりくん', 'こころさん', 'こばんくん', 'もぐもぐさん', 'アンテナくん', 'こだまさん'];
 function mapTask_(pg) {
   const p = pg.properties || {};
   const d = toJst_(propDateRaw_(p['実施予定日']));
@@ -347,6 +348,7 @@ function mapTask_(pg) {
     deadline: deadline ? deadline.date : null,
     kind: propSelect_(p['タスク種別']),
     assignee: propSelect_(p['担当']) === 'AI' ? 'AI' : '自分',
+    ai: propSelect_(p['担当AI']),   /* どのAIに任せたか（2026-12-18） */
     mikomi: propNumber_(p['だいたい見込み時間']),
     spentMin: propNumber_(p['累積実績(分)']) || 0,
     order: propNumber_(p['並び順']),
@@ -1142,6 +1144,11 @@ function createApi(env) {
       if ('date' in patch)     props['実施予定日']   = patch.date ? { date: { start: patch.date } } : { date: null };
       if ('kind' in patch)     props['タスク種別']   = patch.kind ? { select: { name: patch.kind } } : { select: null };
       if ('assignee' in patch) props['担当']         = { select: { name: patch.assignee === 'AI' ? 'AI' : '自分' } };
+      if ('ai' in patch) {   /* どのAIに任せたか。決まった名前だけ書く（選択肢を勝手に増やさない） */
+        const ai = String(patch.ai || '');
+        if (ai && AI_NAMES.indexOf(ai) < 0) throw new Error('担当AIの名前が不正です');
+        props['担当AI'] = ai ? { select: { name: ai } } : { select: null };
+      }
       if ('spentMin' in patch) props['累積実績(分)'] = { number: patch.spentMin == null ? null : Number(patch.spentMin) };
       if ('sessionStart' in patch) {
         props['セッション開始'] = patch.sessionStart ? { date: { start: String(patch.sessionStart) } } : { date: null };

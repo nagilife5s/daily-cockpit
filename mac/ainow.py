@@ -282,3 +282,30 @@ def answers():
     return n
 
 
+def main():
+    if '--dry-run' in sys.argv:
+        p, book = collect()
+        print(json.dumps(p, ensure_ascii=False, indent=1))
+        print('返事できる質問:', len(book), file=sys.stderr)
+        return
+    # launchd は180秒おきに起こす。起きたら約3分のあいだ、15秒おきに返事を見て、60秒おきに状態を送る
+    t0 = time.time()
+    for n in range(12):
+        force = False
+        try:
+            force = answers() > 0
+        except Exception as e:
+            print(time.strftime('%m-%d %H:%M:%S'), 'answers error', e, file=sys.stderr, flush=True)
+        if n % 4 == 0 or force:
+            try:
+                r = send_if_changed(force)
+                if r != 'same':
+                    log(r)
+            except Exception as e:
+                print(time.strftime('%m-%d %H:%M:%S'), 'error', e, file=sys.stderr, flush=True)
+        if n < 11:
+            time.sleep(max(0, t0 + (n + 1) * 15 - time.time()))
+
+
+if __name__ == '__main__':
+    main()

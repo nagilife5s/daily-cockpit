@@ -47,11 +47,15 @@
   .top .tabbar button:hover{background:rgba(34,51,72,.06)}
   .top .tabbar .tbadge{position:static;margin-left:auto}
   /* 日送り: タブの下。Main 以外では場所だけ残して隠す（タブの位置が動かないように、タブより下に置いた） */
-  .top .weeknav.headdaynav{display:grid;grid-template-columns:22px 1fr 22px 24px auto;gap:3px;align-items:center;margin-top:4px;padding:8px 2px;border-top:1px solid rgba(34,51,72,.12)}
-  .top .weeknav.headdaynav .range{min-width:0;font-size:12px;text-align:center;white-space:nowrap}
-  .top .weeknav.headdaynav .arrow{width:22px;min-width:0;padding:0}
-  .top .weeknav.headdaynav .calwrap{display:inline-flex}
-  .top .weeknav.headdaynav .thisweek{border-radius:6px;padding:2px 6px;font-size:11px;min-width:0}
+  /* 1行: ‹ 日付 › 今日。日付を押すとカレンダー（カレンダーの入力を日付の上に重ねてある。アイコンは置かない） */
+  .top .weeknav.headdaynav{display:grid;grid-template-columns:24px minmax(0,1fr) 24px auto;gap:4px;align-items:center;margin-top:4px;padding:8px 2px;border-top:1px solid rgba(34,51,72,.12)}
+  .top .weeknav.headdaynav .range{grid-column:2;grid-row:1;min-width:0;font-size:12.5px;font-weight:700;text-align:center;white-space:nowrap;line-height:24px;height:24px;border-radius:6px;background:rgba(255,255,255,.75);border:1px solid rgba(34,51,72,.14)}
+  .top .weeknav.headdaynav .arrow{grid-row:1;width:24px;height:24px;min-width:0;padding:0;line-height:1}
+  .top .weeknav.headdaynav #pc-prev{grid-column:1}
+  .top .weeknav.headdaynav #pc-next{grid-column:3}
+  .top .weeknav.headdaynav .calwrap{grid-column:2;grid-row:1;display:block;position:relative;width:100%;height:24px;z-index:1;cursor:pointer}
+  .top .weeknav.headdaynav .calwrap .act.cal{display:none}
+  .top .weeknav.headdaynav .thisweek{grid-column:4;grid-row:1;height:24px;border-radius:6px;padding:0 8px;font-size:11px;min-width:0;white-space:nowrap}
   .top .weeknav button{border-radius:8px}
   .top .spacer{flex:1 1 auto;min-height:8px}
   .ude{flex-direction:column;align-items:flex-start;gap:8px}

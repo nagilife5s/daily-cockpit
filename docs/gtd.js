@@ -2,7 +2,9 @@
    上の段 FOCUS＝自分の手でやる／下の段 AUTOPILOT＝AIに任せている。右へ動かすと進み、上下に動かすと担当が替わる。
    ★タスクは本物（index.html の DUMMY_TASKS ＝ Notion の DB_TASK を読んだもの。?mock=1 のときだけ見本）。
      動かすと Store.updateTask で Notion に書く。期限は動かしても変えない。
-   ★「AIの今」（動いている・返事待ちの印、タスクのないAIの仕事）は、まだつないでいない。
+   ★「AIの今」（動いている・返事待ち・ほかを待つ・止まっている の印、タスクのないAIの仕事）は Worker の getAiNow から読む。
+     Mac の mac/ainow.py が3分おきに送る最新の1回分。10分以上古いときは印を出さない（分からないことは出さない）。
+     見るだけで、ここから返事はしない（返事は Orca でする）。
      どのAIに任せたかは DB_TASK の「担当AI」（ボットの名前）。AUTOPILOT へ移すときに選ぶ。
    列の決め方:
      DONE    … status が Done で、完了日が今週（完了日が無ければ実施予定日で見る）
@@ -26,6 +28,9 @@
   var MARK = {
     run: svg('<path d="M5 3.5v9l7.5-4.5z" fill="#fff"/>'),
     pause: svg('<path d="M5.8 4v8M10.2 4v8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>'),
+    ask: svg('<path d="M3 3.5h10v7H8l-3 2.5v-2.5H3z" fill="#fff"/><path d="M6 7h.01M8 7h.01M10 7h.01" stroke="#b8700a" stroke-width="1.6" stroke-linecap="round"/>'),
+    wait: svg('<path d="M4.5 3h7M4.5 13h7M5.5 3c0 3 5 4 5 10M10.5 3c0 3-5 4-5 10" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round"/>'),
+    stop: svg('<path d="M5.8 4v8M10.2 4v8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>'),
     today: svg('<circle cx="8" cy="8" r="3" fill="#fff"/><path d="M8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>')
   };
 
@@ -74,6 +79,61 @@
     }, function () { pjAsked = false; });
   }
 
+  /* ---- AIの今 ---- */
+  var AI = { data: null, got: 0, asked: 0 };
+  var AI_LABEL = { run: '動いている', ask: '返事待ち', wait: 'ほかを待っている', stop: '止まっている' };
+  var AI_COL = { ask: 'REVIEW', run: 'DOING', wait: 'WAITING', stop: 'WAITING' };
+  var STALE_MS = 600000;
+  function botKey(n) { if (n === 'コヨミさん') return 'koyomi'; for (var k in NAME) if (NAME[k] === n) return k; return ''; }
+  function norm(id) { return String(id).replace(/-/g, '').toLowerCase(); }
+  function aiAge() { return AI.data ? (AI.data.now - AI.data.at) + (Date.now() - AI.got) : Infinity; }
+  function aiStale() { return aiAge() >= STALE_MS; }
+  function dur(ms) { var m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? m + '分' : (m < 2880 ? Math.round(m / 60) + '時間' : Math.round(m / 1440) + '日'); }
+  function aiSince(a) { return a.since ? AI.data.now + (Date.now() - AI.got) - a.since : 0; }
+  function aiTip(a) { return a.bot + '／' + AI_LABEL[a.state] + (a.since ? '・' + dur(aiSince(a)) : ''); }
+  function aiItems() { return (AI.data && AI.data.items) || []; }
+  function aiFor(t) { var id = norm(t.id), l = aiItems(); for (var i = 0; i < l.length; i++) if ((l[i].tasks || []).indexOf(id) >= 0) return l[i]; return null; }
+  function aiLoose() {   /* タスクにつながっていないAIの仕事（AUTOPILOT に1枚ずつ出す） */
+    var ids = {}; all().forEach(function (t) { if (colOf(t)) ids[norm(t.id)] = 1; });
+    return aiItems().filter(function (a) { return !(a.tasks || []).some(function (x) { return ids[x]; }); });
+  }
+  function sampleAi() {
+    var n = Date.now();
+    return { at: n - 60000, now: n, items: [
+      { bot: 'ラボくん', title: '音の問題を入れる', q: '', state: 'run', since: n - 12 * 60000, tasks: [] },
+      { bot: 'ポストちゃん', title: '交流大会の扱い', q: '直す先の予定はどれですか？', state: 'ask', since: n - 5 * 3600000, tasks: [] },
+      { bot: 'ジーティーくん', title: '口座づくりを案内する', q: '', state: 'wait', since: n - 9 * 86400000, tasks: [] },
+      { bot: 'ブキヤさん', title: '', q: '', state: 'run', since: n - 3 * 60000, tasks: [] },
+      { bot: 'こよみさん', title: '理科室の片付け', q: '', state: 'stop', since: n - 2 * 3600000, tasks: ['tk05'] }
+    ] };
+  }
+  function loadAi(force) {
+    if (!force && Date.now() - AI.asked < 55000) return;
+    AI.asked = Date.now();
+    if (typeof IS_GAS !== 'undefined' && !IS_GAS) { AI.data = sampleAi(); AI.got = Date.now(); return; }
+    google.script.run.withSuccessHandler(function (d) {
+      AI.data = d || null; AI.got = Date.now();
+      if (state.mode === 'gtd' && !S.pick) render();
+    }).withFailureHandler(function () {}).getAiNow();
+  }
+  function botFace(name, a) {
+    var k = botKey(name), st = a && !aiStale() ? a.state : '';
+    return '<span class="av ' + (st === 'run' ? 'glow' : '') + '" data-tip="' + E(a && st ? aiTip(a) : name + 'に任せている') + '" tabindex="0">' +
+      (k && !NOIMG[k] ? '<img src="chara/' + k + '.jpg" alt="' + E(name) + '">' : '<span class="noimg">' + E(name ? name.charAt(0) : 'AI') + '</span>') +
+      (st ? '<span class="i i-' + st + '" role="img" aria-label="' + AI_LABEL[st] + '">' + MARK[st] + '</span>' : '') + '</span>';
+  }
+  function days(a) {
+    var st = aiStale() ? '' : a.state, n = Math.min(14, Math.floor(aiSince(a) / 86400000));
+    return st === 'wait' && n > 0 ? '<span class="dots" role="img" tabindex="0" aria-label="' + n + '日待っている" data-tip="' + n + '日待っている">' + new Array(n + 1).join('<i></i>') + '</span>' : '';
+  }
+  function aiCard(a) {
+    var st = aiStale() ? '' : a.state;
+    return '<div class="k notask ' + (st === 'ask' ? 'ask ' : '') + (st === 'stop' ? 'stop' : '') + '">' +
+      '<div class="r"><button class="nm">' + E(a.title || 'タスクのない仕事') + '</button>' + botFace(a.bot, a) + '</div>' +
+      (st === 'ask' && a.q ? '<p>' + E(a.q) + '</p>' : '') +
+      '<div class="m"><span class="tag p5">' + E(a.bot) + '</span>' + days(a) + '</div></div>';
+  }
+
   function aiKey(t) { var n = t.ai || ''; for (var k in NAME) if (NAME[k] === n) return k; return ''; }
   function avatar(t) {
     var k = aiKey(t), nm = k ? NAME[k] : 'AI';
@@ -92,9 +152,11 @@
     var d = t.deadline;
     var cal = d ? '<span class="cal" role="img" tabindex="0" aria-label="期限 ' + md(d) + '" data-tip="期限 ' + md(d) + '"><s>' + (+d.slice(5, 7)) + '</s><b>' + (+d.slice(8, 10)) + '</b></span>' : '';
     var st = t.status === 'In Progress' ? mark('run', '進行中') : (t.status === '中断' ? mark('pause', '中断中') : '');
-    return '<div class="k" data-id="' + E(t.id) + '" draggable="true">' +
-      '<div class="r"><button class="nm">' + E(t.name) + '</button>' + (laneOf(t) === 'auto' ? avatar(t) : '') + '</div>' + note +
-      '<div class="m">' + (pn ? '<span class="tag ' + pcolor(id) + '">' + E(pn) + '</span>' : '') + cal + st +
+    var a = aiFor(t), as = a && !aiStale() ? a.state : '';
+    if (as === 'ask' && a.q) note = '<p>' + E(a.q) + '</p>';
+    return '<div class="k ' + (as === 'ask' ? 'ask ' : '') + (as === 'stop' ? 'stop' : '') + '" data-id="' + E(t.id) + '" draggable="true">' +
+      '<div class="r"><button class="nm">' + E(t.name) + '</button>' + (a ? botFace(a.bot, a) : (laneOf(t) === 'auto' ? avatar(t) : '')) + '</div>' + note +
+      '<div class="m">' + (pn ? '<span class="tag ' + pcolor(id) + '">' + E(pn) + '</span>' : '') + cal + st + (a ? days(a) : '') +
       '<button class="mv" aria-label="移す">▶</button></div>' +
       (S.menu === t.id ? moves(t) : '') + '</div>';
   }
@@ -103,6 +165,7 @@
     var R = root(); if (!R) return;
     if (!wired) wire(R);
     loadProjects();
+    loadAi();
     var before = {};
     [].forEach.call(R.querySelectorAll('.k'), function (e) { var r = e.getBoundingClientRect(); if (r.width) before[e.dataset.id] = r; });
     var T = all(), onBoard = T.filter(function (t) { return colOf(t); });
@@ -131,12 +194,17 @@
       return onBoard.filter(function (t) { return shown(t) && colOf(t) === c && laneOf(t) === lane; })
         .sort(function (a, b) { return (a.deadline || '9').localeCompare(b.deadline || '9') || ((a.order == null ? 1e9 : a.order) - (b.order == null ? 1e9 : b.order)) || String(a.name).localeCompare(String(b.name), 'ja'); });
     }
+    var loose = S.sel ? [] : aiLoose(), stale = aiStale();
     COLS.forEach(function (c) {
-      count[c] = onBoard.filter(function (t) { return shown(t) && colOf(t) === c && (S.view === 'ALL' || laneOf(t) === (S.view === 'FOCUS' ? 'focus' : 'auto')); }).length;
+      count[c] = onBoard.filter(function (t) { return shown(t) && colOf(t) === c && (S.view === 'ALL' || laneOf(t) === (S.view === 'FOCUS' ? 'focus' : 'auto')); }).length +
+        (S.view === 'FOCUS' ? 0 : loose.filter(function (a) { return AI_COL[a.state] === c; }).length);
     });
+    function nAi(k) { return aiItems().filter(function (a) { return a.state === k; }).length; }
+    var fresh = !AI.data ? 'AIの今は、まだ届いていません' : (dur(aiAge()) + '前の情報' + (stale ? '。今の状態は分かりません' : ''));
     function lane(k, label) {
       return '<div class="row lane ' + k + '"><div class="lb">' + (k === 'focus' ? '<img src="chara/nagira-face.png" alt="自分">' : '') + '<span class="en">' + label + '</span></div>' + COLS.map(function (c) {
-        return '<div class="cell ' + (S.cur === c ? 'cur' : '') + '" data-col="' + c + '" data-lane="' + k + '">' + list(c, k).map(card).join('') + '</div>';
+        return '<div class="cell ' + (S.cur === c ? 'cur' : '') + '" data-col="' + c + '" data-lane="' + k + '">' + list(c, k).map(card).join('') +
+          (k === 'auto' ? loose.filter(function (a) { return AI_COL[a.state] === c; }).map(aiCard).join('') : '') + '</div>';
       }).join('') + '</div>';
     }
     function seg(items, key, curv) {
@@ -152,7 +220,9 @@
     var html =
       '<div class="pane"><div class="sh"><h4 class="en">PROJECT</h4>' + seg(['すべて', '仕事', 'プライベート'], 'fl', S.filter) +
       (sample ? '<span class="sample" data-tip="見本のデータです。動かしても Notion には書きません" tabindex="0">見本のデータ</span>' : '') + '<span class="ln"></span><div class="s">' +
-      '<span>' + mark('today', '今日やる') + '<b>' + onBoard.filter(function (t) { return colOf(t) === 'TODAY'; }).length + '</b></span></div></div>' +
+      (stale ? '' : '<span>' + mark('ask', '返事待ち') + '<b>' + nAi('ask') + '</b></span><span>' + mark('run', '動いている') + '<b>' + nAi('run') + '</b></span><span>' + mark('stop', '止まっている') + '<b>' + nAi('stop') + '</b></span>') +
+      '<span>' + mark('today', '今日やる') + '<b>' + onBoard.filter(function (t) { return colOf(t) === 'TODAY'; }).length + '</b></span>' +
+      '<span class="fresh ' + (stale ? 'old' : '') + '" role="img" tabindex="0" aria-label="' + fresh + '" data-tip="' + fresh + '"></span></div></div>' +
       '<div class="ps">' + active.map(function (id) {
         return '<button class="pj" data-pj="' + id + '" aria-pressed="' + (S.sel === id) + '"><span class="tag ' + pcolor(id) + '">' + E(pname(id)) + '</span>' + E(next(id).name) + '</button>';
       }).join('') + '</div>' + info +
@@ -253,6 +323,7 @@
       if ((x = c('[data-golane]'))) { k = x.closest('.k'); move(k.dataset.id, null, x.dataset.golane); return; }
       if ((x = c('[data-to]'))) { k = x.closest('.k'); move(k.dataset.id, x.dataset.to); return; }
       if ((x = c('.mv'))) { var mid = x.closest('.k').dataset.id; S.menu = S.menu === mid ? null : mid; render(); return; }
+      if (c('.k.notask')) { showToast('ここは見るだけです。返事は Orca でします'); return; }
       if ((x = c('.k'))) { S.menu = null; openTaskEditor(x.dataset.id); return; }
       if ((x = c('[data-edit]'))) { openTaskEditor(x.dataset.edit); return; }
       if ((x = c('[data-pj]'))) { S.sel = S.sel === x.dataset.pj ? null : x.dataset.pj; render(); return; }
@@ -261,7 +332,7 @@
       if ((x = c('[data-tab]'))) { S.cur = x.dataset.tab; render(); return; }
       if (c('[data-more]')) { state.mode = 'project'; refresh(); }   /* プロジェクトの詳しい画面（GTD の中の画面） */
     });
-    R.addEventListener('dragstart', function (e) { var k = e.target.closest('.k'); if (k) { tip(null); drag = k.dataset.id; e.dataTransfer.setData('text/plain', String(drag)); } });
+    R.addEventListener('dragstart', function (e) { var k = e.target.closest('.k'); if (k && k.classList.contains('notask')) { e.preventDefault(); return; } if (k) { tip(null); drag = k.dataset.id; e.dataTransfer.setData('text/plain', String(drag)); } });
     R.addEventListener('dragover', function (e) { var k = e.target.closest('.cell'); if (k) { e.preventDefault(); k.classList.add('over'); } });
     R.addEventListener('dragleave', function (e) { var k = e.target.closest('.cell'); if (k && !k.contains(e.relatedTarget)) k.classList.remove('over'); });
     R.addEventListener('drop', function (e) {
@@ -272,8 +343,11 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (S.menu || S.pick) && state.mode === 'gtd') { S.menu = S.pick = null; render(); } });
   }
 
+  /* 開いている間は1分おきに読み直す */
+  setInterval(function () { if (typeof state !== 'undefined' && state.mode === 'gtd' && !document.hidden) { loadAi(true); if (typeof IS_GAS !== 'undefined' && !IS_GAS && !S.pick && !S.menu) render(); } }, 60000);
+
   window.renderGtdTab = render;
   window.gtdHeadline = function () { return ''; };
   /* 確認用（自動テストから使う） */
-  window.GTD = { state: S, move: move, colOf: colOf, laneOf: laneOf };
+  window.GTD = { state: S, move: move, colOf: colOf, laneOf: laneOf, ai: AI };
 })();

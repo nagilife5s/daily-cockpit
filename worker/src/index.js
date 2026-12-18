@@ -66,6 +66,7 @@ const BODY_MAX_BLOCKS = 200;
 
 /* 画面から呼んでよい関数（これ以外は 404） */
 const PUBLIC_FNS = [
+  'getAiNow',
   'getWeek', 'getDay', 'getMonth', 'getSchoolWideTimetable', 'getScienceUnits', 'getScienceUnitDetail', 'getScienceLessons', 'setLessonSeqs', 'updateUnitPlan', 'getProjects', 'getProjectBody', 'getProjectDetail', 'updateProject',
   'updateLesson', 'createLesson', 'deleteLesson',
   'getDocs', 'searchDocs', 'updateDoc', 'getDocsHome', 'getDocsByKind', 'getDocBody', 'getJournalMonth',
@@ -101,6 +102,18 @@ export default {
     const m = url.pathname.match(/^\/api\/([A-Za-z]+)$/);
     if (request.method === 'GET' && url.pathname === '/') {
       return json_({ ok: true, app: 'daily-cockpit' }, 200, cors);
+    }
+    /* AIの今（2026-12-18）。Mac の小さなプログラムが数分おきに送ってくる。専用の鍵（AINOW_KEY）で受け、
+       最新の1回分だけ KV に置く（履歴はためない）。読むのは getAiNow（合言葉の内側）だけ */
+    if (request.method === 'POST' && url.pathname === '/ainow') {
+      if (!env.AINOW_KEY || !env.AINOW) return json_({ error: 'not configured' }, 500, cors);
+      if (!safeEqual_(request.headers.get('X-Ainow-Key') || '', env.AINOW_KEY)) return json_({ error: 'unauthorized' }, 401, cors);
+      let body = null;
+      try { body = await request.json(); } catch (e) {}
+      const clean = cleanAiNow_(body);
+      if (!clean) return json_({ error: 'bad payload' }, 400, cors);
+      await env.AINOW.put('latest', JSON.stringify(clean));
+      return json_({ ok: true, count: clean.items.length }, 200, cors);
     }
     if (!m || request.method !== 'POST') return json_({ error: 'not found' }, 404, cors);
 
@@ -319,6 +332,21 @@ function mapSchoolLesson_(pg) {
   };
 }
 
+/* AIの今: 決まった項目だけ残す（ボット名・仕事の名前・質問文・状態・時刻・タスクのリンク）。ほかは捨てる */
+function cleanAiNow_(b) {
+  if (!b || !Array.isArray(b.items)) return null;
+  const S = function (v, n) { return String(v == null ? '' : v).slice(0, n); };
+  const items = b.items.slice(0, 60).map(function (x) {
+    x = x || {};
+    return {
+      bot: S(x.bot, 40), title: S(x.title, 120), q: S(x.q, 400),
+      state: ['run', 'ask', 'wait', 'stop'].indexOf(x.state) >= 0 ? x.state : 'stop',
+      since: Number(x.since) || 0,
+      tasks: (Array.isArray(x.tasks) ? x.tasks : []).slice(0, 5).map(function (t) { return S(t, 32).toLowerCase().replace(/[^0-9a-f]/g, ''); }).filter(function (t) { return t.length === 32; })
+    };
+  });
+  return { at: Date.now(), items };
+}
 const AI_NAMES = ['ブキヤさん', 'ジーティーくん', 'ポストちゃん', 'ラボくん', 'こよみさん', 'スライドくん', 'ミチルベさん', 'たよりくん', 'こころさん', 'こばんくん', 'もぐもぐさん', 'アンテナくん', 'こだまさん'];
 function mapTask_(pg) {
   const p = pg.properties || {};
@@ -1196,6 +1224,14 @@ function createApi(env) {
        書くのは: AI追加（チェック外し）／ページのゴミ箱／補足の行の削除／
                  呼び名確認DBの 正しい表記・処理済み／提案DBの 承認・却下・内容への追記 だけ
        ====================================================================== */
+    /* AIの今（最新の1回分）。まだ届いていなければ null */
+    async getAiNow() {
+      if (!env.AINOW) return null;
+      const v = await env.AINOW.get('latest');
+      if (!v) return null;
+      try { const o = JSON.parse(v); o.now = Date.now(); return o; } catch (e) { return null; }
+    },
+
     async checkAccess() {
       const out = {};
       for (const k of Object.keys(NOTION_DS)) {

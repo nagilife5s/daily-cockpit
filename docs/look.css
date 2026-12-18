@@ -90,13 +90,23 @@
 .pj-group{font-size:13px;letter-spacing:.08em;margin:14px 2px 8px;display:flex;align-items:center;gap:8px;color:#223348}
 .pj-group .n{font-size:11px;background:rgba(255,255,255,.8);border-radius:6px;padding:0 7px;color:#64748b}
 @media (min-width:1000px){
-  .side-day:not([hidden]){display:flex;flex-direction:column;gap:1px;flex:0 1 auto;min-height:0;overflow-y:auto;padding:8px 4px 4px;border-top:1px solid rgba(34,51,72,.12)}
-  .side-day .sd-h{font-size:10px;letter-spacing:.22em;color:#64748b;padding:0 4px 4px;font-weight:700}
-  .side-day .sd-r{display:grid;grid-template-columns:34px 1fr;gap:6px;align-items:baseline;padding:3px 6px;border-radius:6px;font-size:12px;color:#223348;border-left:3px solid transparent}
-  .side-day .sd-t{font-size:10.5px;color:#64748b;text-align:right;font-variant-numeric:tabular-nums}
-  .side-day .sd-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .side-day .past{opacity:.42}
-  .side-day .now{background:#223348;color:#fff;font-weight:700}
-  .side-day .now .sd-t{color:#cfe0f5}
-  .side-day .next{border-left-color:#d98a1c;background:rgba(255,255,255,.7);font-weight:600}
+  .side-day:not([hidden]){display:flex;flex-direction:column;gap:3px;flex:1 1 0;min-height:230px;padding:8px 4px 6px;border-top:1px solid rgba(34,51,72,.12)}
+  .side-day:not([hidden]) + .spacer{flex:0 0 4px;min-height:4px}
+  .side-day .sd-h{font-size:10px;letter-spacing:.22em;color:#64748b;padding:0 4px 2px;font-weight:700;flex:none}
+  .side-day .sd-all{flex:none;font-size:11px;background:#efeaf8;border-left:3px solid #8b76cc;border-radius:5px;padding:2px 6px;color:#223348;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .side-day .sd-tl{position:relative;flex:1 1 auto;min-height:180px;margin:6px 0 4px 20px}
+  .side-day .sd-hr{position:absolute;left:-20px;right:0;border-top:1px solid rgba(34,51,72,.11);height:0}
+  .side-day .sd-hr span{position:absolute;left:0;top:-6px;font-size:9px;color:#8794a6;font-variant-numeric:tabular-nums;background:transparent;line-height:12px}
+  .side-day .sd-p{position:absolute;left:0;width:13px;height:13px;margin-top:1px;border-radius:50%;background:#dfe7f2;color:#5b6b80;font-size:8.5px;line-height:13px;text-align:center}
+  .side-day .sd-b{position:absolute;left:17px;right:0;box-sizing:border-box;min-height:17px;border-left:3px solid #4a80bd;background:#fcfdff;border-radius:5px;padding:0 5px;overflow:hidden;
+    box-shadow:0 3px 8px -6px rgba(34,51,72,.6);display:flex;flex-direction:column;justify-content:flex-start}
+  .side-day .sd-n{font-size:11px;font-weight:700;color:#223348;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:15px}
+  .side-day .sd-t{display:none;font-size:9px;color:#64748b;font-variant-numeric:tabular-nums;line-height:11px;white-space:nowrap}
+  .side-day .sd-b.tall .sd-t{display:block}
+  .side-day .sd-b.past{opacity:.45}
+  .side-day .sd-b.now{border-left-color:#d98a1c;background:#fff7e8}
+  .side-day .sd-now{position:absolute;left:-6px;right:0;border-top:2px solid #c0405a;height:0;z-index:2}
+  .side-day .sd-now::before{content:"";position:absolute;left:-3px;top:-5px;width:8px;height:8px;border-radius:50%;background:#c0405a}
+  /* 日送りは Main のときだけ場所を取る（ほかのタブでは今日の予定を広く使う） */
+  body:not([data-mode="week"]) .top .weeknav.headdaynav{display:none}
 }

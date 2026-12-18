@@ -2176,8 +2176,8 @@ dcApplyLook();
   .ck-pend { display: block; margin-top: 10px; border: 0; background: transparent; color: var(--ink-3); font-size: var(--fs-xs); padding: 4px 2px; cursor: pointer; }
 }
 </style>
-<link rel="stylesheet" href="look.css">
-<link rel="stylesheet" href="gtd.css">
+<link rel="stylesheet" href="look.css?v=20261218d">
+<link rel="stylesheet" href="gtd.css?v=20261218d">
 </head>
 <body>
 <div id="app">
@@ -2465,8 +2465,8 @@ dcApplyLook();
   </main>
 </div>
 
-<script src="api.js"></script>
-<script src="gtd.js"></script>
+<script src="api.js?v=20261218d"></script>
+<script src="gtd.js?v=20261218d"></script>
 <script>
 /* ==========================================================================
    0. 環境判定・検証フラグ
@@ -9253,26 +9253,47 @@ function sideDay() {
   var box = $('#side-day'); if (!box) return;
   var td = realToday();
   if (state.week && state.week.schedule && (state.week.days || []).concat(state.week.weekend || []).indexOf(td) >= 0) {
-    sideDayCache = { date: td, rows: state.week.schedule.filter(function (r) { return r.date === td && !r.excluded && r.time; })
-      .sort(function (a, b) { return hmToMin(a.time) - hmToMin(b.time); }) };
+    sideDayCache = { date: td, rows: state.week.schedule.filter(function (r) { return r.date === td && !r.excluded; }) };
   }
-  var rows = sideDayCache.date === td ? sideDayCache.rows : [];
-  box.hidden = !rows.length;
-  if (!rows.length) { box.textContent = ''; return; }
-  var d = new Date(), now = MOCK_TODAY ? -1 : d.getHours() * 60 + d.getMinutes(), nextSet = false;
+  var all = sideDayCache.date === td ? sideDayCache.rows : [];
+  var rows = all.filter(function (r) { return r.time; }).sort(function (a, b) { return hmToMin(a.time) - hmToMin(b.time); });
+  var allDay = all.filter(function (r) { return !r.time; });
+  box.hidden = !all.length;
   box.textContent = '';
+  if (!all.length) return;
   box.appendChild(el('div', 'sd-h', 'TODAY'));
-  rows.forEach(function (r, i) {
-    var st = hmToMin(r.time), en = r.endTime ? hmToMin(r.endTime) : (rows[i + 1] ? Math.min(hmToMin(rows[i + 1].time), st + 50) : st + 50);
-    var cls = 'sd-r' + (now >= en ? ' past' : (now >= st ? ' now' : (!nextSet ? ' next' : '')));
-    if (now < st && !nextSet) nextSet = true;
-    var row = el('div', cls);
-    var lab = (r.periodLabels || [])[0] || '';
-    row.appendChild(el('span', 'sd-t', /^[1-6]校時$/.test(lab) ? lab.charAt(0) : r.time));
-    row.appendChild(el('span', 'sd-n', r.name));
-    row.title = r.time + (r.endTime ? '〜' + r.endTime : '') + '　' + r.name;
-    box.appendChild(row);
+  allDay.forEach(function (r) { var c = el('div', 'sd-all', r.name); c.title = '終日　' + r.name; box.appendChild(c); });
+  /* 時間の軸（Main の Day と同じ見方）。8時〜17時を基本に、予定がはみ出す日は広げる */
+  var spans = rows.map(function (r, i) {
+    var st = hmToMin(r.time), en = r.endTime ? hmToMin(r.endTime) : st + 50;
+    return { r: r, st: st, en: Math.max(en, st + 20) };
   });
+  var lo = 480, hi = 1020;
+  spans.forEach(function (x) { lo = Math.min(lo, Math.floor(x.st / 60) * 60); hi = Math.max(hi, Math.ceil(x.en / 60) * 60); });
+  function pos(m) { return ((m - lo) / (hi - lo) * 100).toFixed(2) + '%'; }
+  var tl = el('div', 'sd-tl');
+  for (var h = lo; h <= hi; h += 60) {
+    var g = el('div', 'sd-hr'); g.style.top = pos(h);
+    g.appendChild(el('span', null, String(h / 60)));
+    tl.appendChild(g);
+  }
+  PERIOD_MIN.forEach(function (m, i) {
+    if (m < lo || m > hi) return;
+    var p = el('span', 'sd-p', String(i + 1)); p.style.top = pos(m); tl.appendChild(p);
+  });
+  var d = new Date(), now = MOCK_TODAY ? -1 : d.getHours() * 60 + d.getMinutes();
+  spans.forEach(function (x) {
+    var bl = el('div', 'sd-b' + (now >= x.en ? ' past' : (now >= x.st ? ' now' : '')));
+    bl.style.top = pos(x.st); bl.style.height = ((x.en - x.st) / (hi - lo) * 100).toFixed(2) + '%';
+    bl.appendChild(el('span', 'sd-n', x.r.name));
+    bl.appendChild(el('span', 'sd-t', x.r.time + (x.r.endTime ? '〜' + x.r.endTime : '')));
+    bl.title = x.r.time + (x.r.endTime ? '〜' + x.r.endTime : '') + '　' + x.r.name;
+    tl.appendChild(bl);
+  });
+  if (now >= lo && now <= hi) { var nl = el('div', 'sd-now'); nl.style.top = pos(now); tl.appendChild(nl); }
+  box.appendChild(tl);
+  /* 背の低い枠は名前だけ出す（時刻は左の目盛りで分かる） */
+  $all('.sd-b', tl).forEach(function (n) { if (n.offsetHeight >= 30) n.classList.add('tall'); });
 }
 setInterval(sideDay, 60000);
 

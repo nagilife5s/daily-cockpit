@@ -4410,7 +4410,7 @@ function lessonCard(rec, run) {
   c.title = tip;
   return c;
 }
-var CARD_STATUS = { 'Done': '✔ 済', 'In Progress': '▶ 進行中', '中断': '⏸ 中断' };
+var CARD_STATUS = { 'Done': '✔ 済', 'In Progress': '▶ 進行中', '中断': '⏸ 中断', '確認待ち': '確認待ち' };
 function taskCard(task, opts) {
   opts = opts || {};
   var c = el('div', 'taskcard');
@@ -5188,7 +5188,7 @@ function bySort(a, b) {
   var ao = a.order != null ? a.order : 1e9;
   var bo = b.order != null ? b.order : 1e9;
   if (ao !== bo) return ao - bo;
-  var order = { 'In Progress': 0, '中断': 1, 'Not Started': 2, 'Done': 3 };
+  var order = { 'In Progress': 0, '中断': 1, '確認待ち': 1, 'Not Started': 2, 'Done': 3 };
   var sa = order[a.status] != null ? order[a.status] : 9;
   var sb = order[b.status] != null ? order[b.status] : 9;
   return sa - sb;
@@ -5807,7 +5807,7 @@ function renderTodayClose(root, date, j, dd) {
       var td = el('td');
       td.appendChild(el('div', null, t.name));
       td.appendChild(el('div', 'st' + (t.status === 'Done' ? ' done' : ''),
-        t.status === 'Done' ? '✓ 完了' : (t.status === 'In Progress' ? '進行中' : (t.status === '中断' ? '中断' : '未着手'))));
+        t.status === 'Done' ? '✓ 完了' : (t.status === 'In Progress' ? '進行中' : (t.status === '中断' ? '中断' : (t.status === '確認待ち' ? '確認待ち' : '未着手')))));
       tr.appendChild(td);
       var m = (typeof t.mikomi === 'number') ? t.mikomi : null;
       var sp = t.spentMin || 0;

@@ -113,7 +113,7 @@
 #gtd-root .tabs button[aria-pressed=true]{background:#223348;color:#fff}
 #gtd-root .tb{min-width:0}#gtd-root .hd{display:none}#gtd-root .row{grid-template-columns:30px 1fr}
 #gtd-root .cell{display:none}#gtd-root .cell.cur{display:flex}
-#gtd-root .mv{display:none}#gtd-root .k{cursor:pointer}#gtd-root .g2{grid-template-columns:1fr}
+#gtd-root .mv{padding:3px 10px;font-size:11px}#gtd-root .k{cursor:pointer}#gtd-root .g2{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){#gtd-root .glow img,#gtd-root em.flash{animation:none}}
 
@@ -130,3 +130,8 @@
 @media (max-width:700px){#gtd-root .tb{min-width:0}#gtd-root .tabs button{border-radius:6px}}
 /* FOCUS の段の顔も、切り抜かず絵のまま */
 #gtd-root .lb img{width:28px;height:28px;border-radius:0;background:none;object-fit:contain}
+
+/* 本物のタスクにつないだ分（2026-12-18） */
+#gtd-root .k{cursor:pointer}
+#gtd-root .gload{margin:0 0 6px;font-size:11px;color:#64748b}
+#gtd-root .rows .link{text-align:left}

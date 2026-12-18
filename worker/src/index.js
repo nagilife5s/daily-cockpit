@@ -350,6 +350,7 @@ function mapTask_(pg) {
     mikomi: propNumber_(p['だいたい見込み時間']),
     spentMin: propNumber_(p['累積実績(分)']) || 0,
     order: propNumber_(p['並び順']),
+    naiyo: propText_(p['タスク内容']),   /* GTDタブのカードに1行目を出す（2026-12-18） */
     startedAt,
     projectIds: propRelation_(p['PROJECT'])
   };

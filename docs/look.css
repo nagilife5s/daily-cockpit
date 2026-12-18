@@ -127,3 +127,4 @@
 .ude.float.to-b .ude-say{bottom:auto;top:66px}
 .ude.float.to-b .ude-say::after{bottom:auto;top:-5px}
 .ude.float.dragging .ude-say{pointer-events:none;opacity:.85}
+.ude-slot{display:none;flex:none;width:100%}

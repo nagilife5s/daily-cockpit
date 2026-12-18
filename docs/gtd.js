@@ -113,7 +113,7 @@
       count[c] = T.filter(function (t) { return shown(t) && t.col === c && (S.view === 'ALL' || (t.who === 'me') === (S.view === 'FOCUS')); }).length;
     });
     function lane(k, label, me) {
-      return '<div class="row lane ' + k + '"><div class="lb"><span class="en">' + label + '</span></div>' + COLS.map(function (c) {
+      return '<div class="row lane ' + k + '"><div class="lb">' + (me ? '<img src="chara/nagira-face.png" alt="自分">' : '') + '<span class="en">' + label + '</span></div>' + COLS.map(function (c) {
         return '<div class="cell ' + (S.cur === c ? 'cur' : '') + '" data-col="' + c + '" data-lane="' + k + '">' + list(c, me).map(card).join('') + '</div>';
       }).join('') + '</div>';
     }

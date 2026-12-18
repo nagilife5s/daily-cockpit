@@ -116,3 +116,15 @@
 #gtd-root .mv{display:none}#gtd-root .k{cursor:pointer}#gtd-root .g2{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){#gtd-root .glow img,#gtd-root em.flash{animation:none}}
+
+/* 角は丸くしすぎない（本人の指摘 2026-12-18） */
+#gtd-root .pane{border-radius:10px}
+#gtd-root .seg,#gtd-root .sample,#gtd-root .chk,#gtd-root .menu button,#gtd-root .mv{border-radius:6px}
+#gtd-root .lane{border-radius:8px}
+#gtd-root .k{border-radius:6px}
+#gtd-root .pj{border-radius:6px}
+#gtd-root .dlg{border-radius:10px}
+#gtd-root .lb{flex-direction:column;gap:6px}
+#gtd-root .lb img{width:24px;height:24px;border-radius:6px;background:#fff;object-fit:cover}
+#gtd-root .tb{min-width:900px}
+@media (max-width:700px){#gtd-root .tb{min-width:0}#gtd-root .tabs button{border-radius:6px}}

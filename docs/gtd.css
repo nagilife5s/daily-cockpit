@@ -160,3 +160,28 @@
 #gtd-root .k .anscf button{border:1px solid #c9a25a;background:#fff;border-radius:6px;padding:3px 12px;font-size:11.5px;cursor:pointer;font-family:inherit;color:#5b3703}
 #gtd-root .k .anscf button[data-anssend]{background:#e8940f;border-color:#e8940f;color:#fff;font-weight:700}
 #gtd-root .k .ansdone{font-size:10.5px;color:#4a6a55;margin:0 0 4px}
+
+/* 2つのスタート（2026-12-18 デザイン案） */
+#gtd-root .k .acts{display:flex;gap:5px;margin-top:6px}
+#gtd-root .k .go{flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px solid #c9d3e2;background:#fff;border-radius:6px;padding:4px 6px;font-size:11px;font-weight:700;color:#223348;cursor:pointer;font-family:inherit;white-space:nowrap}
+#gtd-root .k .go:hover{background:#eef4ff;border-color:#8fa9d6}
+#gtd-root .k .go.ude{border-color:#f0c9a4;background:#fff6ee;color:#8a4a12}
+#gtd-root .k .go.ude:hover{background:#ffe9d4;border-color:#e8a56a}
+#gtd-root .k .go img,#gtd-root .k .reqcf img{width:16px;height:16px;border-radius:4px;object-fit:cover}
+#gtd-root .k .reqcf{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:6px;padding:6px 7px;border-radius:6px;background:#fff1e2;font-size:11.5px;color:#6b3a0e}
+#gtd-root .k .reqcf span{flex:1 1 100%;display:flex;align-items:center;gap:5px;font-weight:700}
+#gtd-root .k .reqcf button{border:1px solid #d9b48f;background:#fff;border-radius:6px;padding:3px 12px;font-size:11.5px;cursor:pointer;font-family:inherit;color:#6b3a0e}
+#gtd-root .k .reqcf button[data-reqsend]{background:#e8842c;border-color:#e8842c;color:#fff;font-weight:700}
+#gtd-root .mv{font-size:13px;line-height:1;padding:1px 7px}
+#gtd-root .k .go{flex-direction:row;height:26px;padding:0 6px}
+#gtd-root .k .go img,#gtd-root .k .reqcf img{display:inline-block;flex:none;margin:0}
+#gtd-root .k .go b{font-weight:inherit}
+#gtd-root .k .acts.slim{justify-content:flex-end;margin-top:4px}
+#gtd-root .k .acts.slim .go{flex:none;height:20px;font-size:10.5px;padding:0 8px;border-radius:10px;font-weight:600}
+#gtd-root .k .acts.slim .go img{width:13px;height:13px}
+#gtd-root .k .acts.inl{margin:0 0 0 auto;gap:3px}
+#gtd-root .k .acts.inl + .mv{margin-left:3px}
+#gtd-root .k .acts.inl .go{flex:none;width:22px;height:20px;padding:0;border-radius:5px;font-size:9px}
+#gtd-root .k .acts.inl .go b{display:none}
+#gtd-root .k .acts.inl .go img{width:16px;height:16px;border-radius:4px}
+#gtd-root .k .acts.inl .go.ude{border-color:#f0c9a4;background:#fff6ee;padding:0}

@@ -19,7 +19,7 @@
 (function () {
   'use strict';
   var NAME = { bukiya: 'ブキヤさん', gt: 'ジーティーくん', post: 'ポストちゃん', labo: 'ラボくん', koyomi: 'こよみさん', slide: 'スライドくん',
-               michirube: 'ミチルベさん', tayori: 'たよりくん', kokoro: 'こころさん', koban: 'こばんくん', mogumogu: 'もぐもぐさん', antenna: 'アンテナくん', kodama: 'こだまさん' };
+               michirube: 'ミチルベさん', tayori: 'たよりくん', kokoro: 'こころさん', koban: 'こばんくん', mogumogu: 'もぐもぐさん', antenna: 'アンテナくん', kodama: 'こだまさん', udemaru: 'うでまる' };
   var NOIMG = { slide: 1 };   /* イラストがまだ無い担当は頭文字で出す */
   var COLS = ['INBOX', 'TODAY', 'DOING', 'REVIEW', 'WAITING', 'DONE'];
   var K_NEXT = '▶次に取るべき行動リスト', K_WAIT = '☎連絡待ち', K_SOME = '💡いつかやる・たぶんやる', K_DOC = '📃資料', K_TRASH = '🗑ゴミ箱';
@@ -214,6 +214,14 @@
     return '<div class="menu">' + COLS.filter(function (c) { return c !== c0; }).map(function (c) { return '<button data-to="' + c + '">' + c + '</button>'; }).join('') +
       '<button data-golane="' + (auto ? 'focus' : 'auto') + '">' + (auto ? '↑ FOCUS' : '↓ AUTOPILOT') + '</button>' + (auto ? '<button data-repick="1">AIを選び直す</button>' : '') + '</div>';
   }
+  /* FOCUS のカードの2つのスタート（2026-12-18 デザイン案）。「始める」＝自分で手を動かす、「おねがい」＝うでまるに頼む */
+  var ACTV = (location.search.match(/actv=(\w+)/) || [])[1] || 'icon';   /* デザインの見比べ用（決まったら消す） */
+  function acts(t, c) {
+    if (laneOf(t) !== 'focus' || ['INBOX', 'TODAY', 'DOING'].indexOf(c) < 0) return '';
+    if (S.req === t.id) return '<div class="reqcf"><span><img src="chara/udemaru.jpg" alt="">うでまるにお願いする？</span><button type="button" data-reqsend="1">お願いする</button><button type="button" data-reqcancel="1">やめる</button></div>';
+    return '<div class="acts">' + (c !== 'DOING' ? '<button type="button" class="go" data-start="1" title="自分で始める（時間を計りはじめます）">▶<b> 始める</b></button>' : '') +
+      '<button type="button" class="go ude" data-req="1" title="うでまるにお願いする"><img src="chara/udemaru.jpg" alt="うでまるにお願いする"><b>おねがい</b></button></div>';
+  }
   function card(t) {
     var c = viewCol(t), id = pid(t), pn = pname(id);
     var memo = String(t.naiyo || '').split('\n')[0];
@@ -227,7 +235,7 @@
     return '<div class="k ' + (as === 'ask' ? 'ask ' : '') + (as === 'stop' ? 'stop' : '') + '" data-id="' + E(t.id) + '" draggable="true">' +
       '<div class="r"><button class="nm">' + E(t.name) + '</button>' + (a ? botFace(a.bot, a) : (laneOf(t) === 'auto' ? avatar(t) : '')) + '</div>' + note +
       '<div class="m">' + (pn ? '<span class="tag ' + pcolor(id) + '">' + E(pn) + '</span>' : '') + cal + st + (a ? days(a) : '') +
-      '<button class="mv" aria-label="移す">▶</button></div>' +
+      (ACTV === 'icon' && S.req !== t.id ? acts(t, c).replace('class="acts"', 'class="acts inl"') : '') + '<button class="mv" aria-label="ほかの列へ移す" title="ほかの列へ移す">⋯</button></div>' + (ACTV === 'icon' && S.req !== t.id ? '' : acts(t, c).replace('class="acts"', 'class="acts ' + ACTV + '"')) +
       (S.menu === t.id ? moves(t) : '') + '</div>';
   }
 
@@ -404,6 +412,16 @@
       if ((x = c('[data-golane]'))) { k = x.closest('.k'); move(k.dataset.id, null, x.dataset.golane); return; }
       if ((x = c('[data-to]'))) { k = x.closest('.k'); move(k.dataset.id, x.dataset.to); return; }
       if ((x = c('.mv'))) { var mid = x.closest('.k').dataset.id; S.menu = S.menu === mid ? null : mid; render(); return; }
+      if (c('[data-start]')) { move(c('.k').dataset.id, 'DOING'); return; }
+      if (c('[data-req]')) { S.req = c('.k').dataset.id; S.menu = null; render(); return; }
+      if (c('[data-reqcancel]')) { S.req = null; render(); return; }
+      if (c('[data-reqsend]')) {
+        var rid = S.req; S.req = null;
+        if (typeof IS_GAS !== 'undefined' && !IS_GAS) { move(rid, 'DOING', 'auto', 'udemaru'); showToast('（見本）うでまるにお願いしました'); }
+        else { render(); showToast('お願いの仕組みは準備中です'); }
+        return;
+      }
+      if (c('.acts,.reqcf')) return;
       if ((x = c('[data-ans]'))) { S.pend = { rk: x.dataset.ans, qi: +x.dataset.qi, oi: +x.dataset.oi }; S.menu = null; render(); return; }
       if (c('[data-anscancel]')) { S.pend = null; render(); return; }
       if (c('[data-anssend]')) { sendAnswer(); return; }

@@ -2176,8 +2176,8 @@ dcApplyLook();
   .ck-pend { display: block; margin-top: 10px; border: 0; background: transparent; color: var(--ink-3); font-size: var(--fs-xs); padding: 4px 2px; cursor: pointer; }
 }
 </style>
-<link rel="stylesheet" href="look.css?v=20261218l">
-<link rel="stylesheet" href="gtd.css?v=20261218l">
+<link rel="stylesheet" href="look.css?v=20261218m">
+<link rel="stylesheet" href="gtd.css?v=20261218m">
 </head>
 <body>
 <div id="app">
@@ -2465,8 +2465,8 @@ dcApplyLook();
   </main>
 </div>
 
-<script src="api.js?v=20261218l"></script>
-<script src="gtd.js?v=20261218l"></script>
+<script src="api.js?v=20261218m"></script>
+<script src="gtd.js?v=20261218m"></script>
 <script>
 /* ==========================================================================
    0. 環境判定・検証フラグ
@@ -2566,7 +2566,7 @@ var DUMMY_WEEKS = {
     ],
     journal: {
       '2026-08-31': { nichoku:'3年A組 田中・佐藤', renraku:'職員会議 16:00〜 / 週報提出は木曜まで',
-        kyushoku:'○ごはん ☆さばのコチュジャンやき □さつまいものきんぴら □チンゲンサイのスープ 793kcal ※人気メニューリレー（みほん養護学校）／みほん市・みほん養護学校',
+        kyushoku:'○ごはん ☆さばのコチュジャンやき □さつまいものきんぴら □チンゲンサイのスープ 793kcal ※人気メニューリレー（みどり養護学校）／あおば市・みなみ郡・みどり養護学校',
         tsuin:'09/28 (月) 17:00 歯医者 次回検診（診察券番号:4530）\n09/29 (火) 13:05 ゴリラクリニック 広島院（脱毛・AGA）（平日ヒゲ3部位 6回中2回目）\n12/07 (月) 17:30 たかせ内科 次回受診',
         donnahi:'二百十日。台風シーズンの始まり。', cheerup:'2学期スタート。飛ばさず、まず1週間のリズムを取り戻そう。',
         /* Today タブ（2026-09-18）。通常の勤務日・朝のセットアップ済み・夜は未クローズ */
@@ -2584,7 +2584,7 @@ var DUMMY_WEEKS = {
         donnahi:'ドラえもんの誕生日。\n⚠️ 休暇の食い違い: Daily Journaling は「年休PM2h00m」だが、休暇管理簿に 9/3 の記録がありません。\n提案: 期限が未設定のタスクが2件あります。',
         cheerup:'午後は休み。午前に集中して、あとは委ねる。',
         /* Today タブ: 半日年休（出勤と年休の両方が入る）＋ 休暇管理簿との食い違い＋GTDフィードバックあり */
-        gyouji:'学力テスト', shucchou:'', kyuka:'見本（年休PM）', kyukaKanri:'見本: 年休PM2h00m（14:40〜16:40）', gakki:'２学期',
+        gyouji:'学力テスト', shucchou:'', kyuka:'山野（年休PM）', kyukaKanri:'山野: 年休PM3h00m（13:40〜16:40）', gakki:'２学期',
         shukkin:['出勤','年休'],
         gtdfb:'【完了】\n・学力テストの監督をする（見込み90分 / 実績95分）\n【途中・未着手】\n・理科の小テストを作る（In Progress）\n【所見】\n・見込み合計120分に対し実績143分。\n・見込み時間が未入力のタスクが1件。',
         setupDone:true, closeDone:false,
@@ -2638,7 +2638,7 @@ var DUMMY_WEEKS = {
         periodLabels:['3校時'], grade:'3年', place:['理科室'], summary:'' },
       { id:'ng-44', name:'教育相談週間（〜9/18）', date:'2026-09-14', time:null, endTime:null,
         periodLabels:['行事'], grade:'全校', place:[], summary:'' },
-      { id:'ng-45', name:'みほん養護学校 巡回相談', date:'2026-09-14', time:null, endTime:null,
+      { id:'ng-45', name:'みどり養護学校 巡回相談', date:'2026-09-14', time:null, endTime:null,
         periodLabels:['出張'], grade:'その他', place:[], summary:'' },
       { id:'ng-50', name:'職場体験TEL打ち合わせ', date:'2026-09-14', time:null, endTime:null,
         periodLabels:['行事'], grade:'3年', place:[], summary:'' },
@@ -2664,7 +2664,7 @@ var DUMMY_WEEKS = {
       { id:'ng-39', name:'学年会', date:'2026-09-17', time:null, endTime:null,
         periodLabels:['行事'], grade:'3年', place:[], summary:'' },
       { id:'ng-40', name:'教育事務所 訪問', date:'2026-09-17', time:'14:00', endTime:null,
-        periodLabels:['出張'], grade:'その他', place:['みほん市'], summary:'' },   /* ← 終了未登録 */
+        periodLabels:['出張'], grade:'その他', place:['あおば'], summary:'' },   /* ← 終了未登録 */
 
       { id:'ng-41', name:'理科【３年】⑨', date:'2026-09-18', time:'8:35', endTime:null,
         periodLabels:['1校時'], grade:'3年', place:['理科室'], summary:'' },
@@ -2676,11 +2676,11 @@ var DUMMY_WEEKS = {
          長い予定の終わり際に後から始まる予定／少しずれて始まる部活と面談 → 横に割らず字下げして重ねる */
       { id:'ng-46', name:'３年生職場体験', date:'2026-09-17', time:null, endTime:null,
         periodLabels:['行事','1校時','2校時','3校時','4校時'], grade:'3年', place:['各事業所'], summary:'' },
-      { id:'ng-47', name:'みほん高校 第2回学校説明会', date:'2026-09-17', time:'11:50', endTime:'12:40',
+      { id:'ng-47', name:'あおば東高校 第2回学校説明会', date:'2026-09-17', time:'11:50', endTime:'12:40',
         periodLabels:['出張'], grade:'その他', place:[], summary:'' },
       { id:'ng-48', name:'バレー部練習（〜17:30）', date:'2026-09-18', time:'16:00', endTime:'17:30',
         periodLabels:['部活'], grade:'部活', place:['体育館'], summary:'' },
-      { id:'ng-49', name:'みほん高｜部活動紹介面談', date:'2026-09-18', time:'16:30', endTime:'17:00',
+      { id:'ng-49', name:'みなみ高｜部活動紹介面談', date:'2026-09-18', time:'16:30', endTime:'17:00',
         periodLabels:['行事'], grade:'その他', place:[], summary:'' }
     ],
     tasks: [
@@ -2723,7 +2723,7 @@ var DUMMY_TASKS = [
   { id:'tk-09', name:'地区大会の参加可否を事務局に回答する', status:'Not Started', date:null, period:null, deadline:'2026-09-30', kind:'☎連絡待ち', mikomi:null },
   { id:'tk-10', name:'こうさいかいの論文',          status:'Not Started', date:null, period:null, deadline:null,               kind:'💡いつかやる・たぶんやる', mikomi:null },
   { id:'tk-11', name:'無料AIデザインツール・制作物 | KAWAI DESIGN', status:'Not Started', date:null, period:null, deadline:null, kind:'📃資料', mikomi:null },
-  { id:'tk-12', name:'マナー講座の講師への謝礼が行けるかどうか', status:'Not Started', date:null, period:null, deadline:null, kind:null, mikomi:null },
+  { id:'tk-12', name:'マナー講座の講師への謝礼が出せるかどうか', status:'Not Started', date:null, period:null, deadline:null, kind:null, mikomi:null },
   /* 2026-09-18 追加。翌週（2026-09-07 週）に置いたタスク。
      tk-20/21 は職場体験（1〜6校時のまたぎ行事）の空き時間に置いたもの＝2列表示の検証、
      tk-22 は授業と同じ校時に置いたもの＝同一コマの重なりを左右に並べる検証 */
@@ -2754,9 +2754,9 @@ var DUMMY_PROJECTS = [
 
 /* 月タブのダミー追加分（DUMMY_WEEKS に無い週の行事・部活・休み・授業） */
 var DUMMY_MONTH_EXTRA = [
-  { id:'mx-1', name:'みほん高オープンハイスクール', date:'2026-09-05', time:'9:00', periodLabels:['行事'], grade:'3年', place:['みほん高校'], memo:'' },
+  { id:'mx-1', name:'あおば高オープンハイスクール', date:'2026-09-05', time:'9:00', periodLabels:['行事'], grade:'3年', place:['あおば高校'], memo:'' },
   { id:'mx-2', name:'職員会議', date:'2026-09-07', time:'16:00', periodLabels:['放課後'], grade:'その他', place:[], memo:'' },
-  { id:'mx-3', name:'新人大会（バレー）', date:'2026-09-12', time:null, periodLabels:['部活'], grade:'部活', place:['みほん中'], memo:'' },
+  { id:'mx-3', name:'新人大会（バレー）', date:'2026-09-12', time:null, periodLabels:['部活'], grade:'部活', place:['みなみ中'], memo:'' },
   { id:'mx-4', name:'中間テスト', date:'2026-09-17', time:null, periodLabels:['1校時','2校時','3校時'], grade:'全校', place:[], memo:'' },
   { id:'mx-5', name:'年休（終日）', date:'2026-09-24', time:null, periodLabels:['休み'], grade:'その他', place:[], memo:'' },
   { id:'mx-6', name:'進路説明会', date:'2026-09-18', time:'14:30', periodLabels:['6校時','進路'], grade:'3年', place:['体育館'], memo:'' },
@@ -2891,7 +2891,7 @@ var DUMMY_CHECKS = {
     { id: 'm3', db: 'nagi', url: '#', created: '2026-11-11T07:29:00Z', kubun: '新規', guessed: false, name: '学年会', date: '2026-11-13', time: '15:40', shubetsu: '学校行事', periods: ['放課後'], summary: '',
       lines: ['出典: 文字起こしログ（2026-11-11）職員打ち合わせ 8:20'], pairs: [] }
   ],
-  yobina: [{ id: 'y1', url: '#', word: 'みほん', context: '「みほん先生に封筒を出して」', candidates: '見本、三本', answer: '', sources: [], date: '2026-11-11' }],
+  yobina: [{ id: 'y1', url: '#', word: 'ほしみね', context: '「ほしみね先生に封筒を出して」', candidates: '星峰、星嶺', answer: '', sources: [], date: '2026-11-11' }],
   teian: [{ id: 't1', url: '#', title: '「水圧」を用語集に追加', kind: '用語集', body: '「すいあつ」が「水温」に誤変換される', sources: [], date: '2026-11-11', approved: false, rejected: false },
           { id: 't2', url: '#', title: '部活の時間の書き方', kind: 'その他', body: '練習試合の会場が決まっていません。分かったら教えてください', sources: [], date: '2026-11-10', approved: false, rejected: false }]
 };
@@ -8999,19 +8999,19 @@ function renderCheckTab() {
    月のカレンダーで一覧する。日付を押すと全文と Notion へのリンク。表示のみ
    ========================================================================== */
 var DUMMY_JOURNAL = [
-  ['2026-11-02', '見本の日記\n11/2\n\nこれは見本の文です。'],
-  ['2026-11-05', '見本の日記\n11/5\n\nこれは見本の文です。'],
-  ['2026-11-06', '見本の日記\n11/6\n\nこれは見本の文です。'],
-  ['2026-11-07', '見本の日記\n11/7\n\nこれは見本の文です。'],
-  ['2026-11-08', '見本の日記\n11/8\n\nこれは見本の文です。'],
-  ['2026-11-09', '見本の日記\n11/9\n\nこれは見本の文です。'],
-  ['2026-11-10', '見本の日記\n11/10\n\nこれは見本の文です。'],
-  ['2026-11-11', '見本の日記\n11/11\n\nこれは見本の文です。'],
-  ['2026-11-12', '見本の日記\n11/12\n\nこれは見本の文です。'],
-  ['2026-11-13', '見本の日記\n11/13\n\nこれは見本の文です。'],
-  ['2026-11-14', '見本の日記\n11/14\n\nこれは見本の文です。'],
-  ['2026-11-15', '見本の日記\n11/15\n\nこれは見本の文です。'],
-  ['2026-11-16', '見本の日記\n11/16\n\nこれは見本の文です。']
+  ['2026-11-02', '行事が明けて、授業が再開した初日。朝は打ち合わせと集会があり、提出物の締め切りが今日だという連絡があった。'],
+  ['2026-11-05', '図書室の新刊と、新しい道具が届いた日\n11/5（木）\n\n理科は2年の気温と湿度、1年の光の導入、3年の慣性の実験。放課後は図書室で新刊の並べ方を相談し、夕方に注文していた道具が届いた。\n\n■授業\n・2年：乾湿計の読み取りを練習した\n・1年：光の進み方を煙で確かめた\n\n■メモ\n・道具の使い方は週末に試す'],
+  ['2026-11-06', '天気記号と、作り直した教材\n11/6（金）\n\n朝は2年の天気の教材を作り直し、授業では雲量と天気記号、16方位と風力を練習した。'],
+  ['2026-11-07', '川原の焼きいもと、落ち葉の道\n11/7（土）\n\n朝は来週の予定を確かめてから、川原まで散歩した。昼は焼きいもを作り、帰りに落ち葉を拾って標本用に持ち帰った。\n\n■メモ\n・落ち葉は新聞紙にはさんで乾かす'],
+  ['2026-11-08', '本棚の整理と、夜の煮込みうどん\n11/8（日）\n\n出勤のない日曜。昼前に本棚を整理し、読まなくなった本を箱に分けた。夜は煮込みうどんを作って、早めに休んだ。'],
+  ['2026-11-09', '気圧と紙飛行機、夜の読書\n11/9（月）\n\n朝はワークシートの作り直しから始まり、2年は気圧、1年は反射の作図。放課後は紙飛行機で空気の流れを試し、夜は読みかけの本を進めた。'],
+  ['2026-11-10', '鏡の半分、会議、夜の片付け\n11/10（火）\n\n午前は会議と書類の確認。午後は1年に「全身を映す鏡は身長の半分でよい」ことを作図で確かめさせ、夜は机まわりを片付けた。\n\n■授業\n・1年：鏡の作図は補助線の引き方でつまずく'],
+  ['2026-11-11', '〈屈折と、実験道具の点検〉\n11/11（水）\n\n朝は集会から始まり、1年は光の屈折の実験。放課後は実験道具を点検し、足りないものを書き出した。\n\n■授業\n・1年：半円形レンズで入射角と屈折角を測った\n\n■メモ\n・光源装置の電球を2個注文する'],
+  ['2026-11-12', '調理実習の見学と、新しい練習問題\n11/12（木）\n\n昼まで3年の調理実習を見学し、午後は練習問題の新しい形を考えた。夜に試作を1つ作った。'],
+  ['2026-11-13', '水圧の噴水と、霧の朝\n11/13（金）\n\n3年に水圧、2年に気圧・雲・湿度、1年に屈折と全反射。朝は霧が濃く、露点の話をそのまま授業の導入に使った。'],
+  ['2026-11-14', '〈部活の練習試合と、静かな夜〉\n11/14（土）\n\n午前は合同の練習試合、午後は道具の手入れ。夜は温かいお茶を飲みながら来週の準備をして、早めに休んだ。\n\n■メモ\n・サーブの記録を次回から付ける'],
+  ['2026-11-15', '〈雨の日曜、パン作りと、夜の書類〉\n11/15（日）\n\n雨の朝は家でパンを焼き、昼は野菜のスープを作った。夜は書類を1つ仕上げ、来週の持ち物をそろえた。\n\n■メモ\n・発酵は室温が低いと時間がかかる'],
+  ['2026-11-16', '〈浮力の実験と、動き出した新しい仕組み〉\n11/16（月）\n\n朝は新しい仕組みの使い方を確かめ、3年は浮力の実験。ばねばかりの値が水中で小さくなることを全班が確かめた。']
 ].map(function (r) { return { date: r[0], url: '#', text: r[1] }; });
 
 /* 本文を 題・要約・残り に分ける。1行目が題（〈〉は外す）、日付だけの行は飛ばす */

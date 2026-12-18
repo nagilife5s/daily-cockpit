@@ -58,7 +58,9 @@
   .ude-say::after{content:"";position:absolute;left:24px;bottom:-5px;width:11px;height:11px;background:#fff;transform:rotate(45deg)}
   .ude-who{gap:10px;padding-left:2px}
   .ude-who img{width:56px;height:56px;border-radius:10px}
-  .ude-who .ude-me{display:block;width:auto;height:80px;border-radius:0;object-fit:contain}
+  .ude.has-note .ude-who .ude-me{display:block;width:auto;height:80px;border-radius:0;object-fit:contain;animation:udein .35s ease-out}
+  @keyframes udein{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){.ude.has-note .ude-who .ude-me{animation:none}}
   .top .dc-set-btn{width:100%;height:auto;gap:8px;padding:7px 10px;border:0;background:none;border-radius:8px;flex-direction:row-reverse;justify-content:flex-end;font-size:12px;color:#44566A}
   .top .dc-set-btn:hover{background:rgba(34,51,72,.06)}
   .set-l{display:inline}

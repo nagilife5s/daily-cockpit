@@ -9220,6 +9220,8 @@ function udeSay() {
   var msg = g || (n ? 'AIからの確認が ' + n + ' 件あるよ' : (left ? '今日のタスクは、あと ' + left + ' 件だよ' : '今日のタスクは全部おわり。おつかれさま'));
   if (state.loading || !state.week) msg = 'いま読み込んでいるよ';   /* 分かっていないことは言わない */
   var e = $('#ude-say'); if (e) { e.textContent = msg; e.disabled = !n; e.title = n ? '押すと、AIからの確認を開きます' : ''; }
+  /* なぎらの立ち姿は、知らせ（AIからの確認）があるときだけ出す（2026-12-18） */
+  var u = $('#ude'); if (u) u.classList.toggle('has-note', !!n && !(state.loading || !state.week));
 }
 
 /* --- 全体 refresh --- */

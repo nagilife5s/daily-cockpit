@@ -1,9 +1,16 @@
 #!/usr/bin/python3
-"""AIの今を daily-cockpit に送る（2026-12-18）。
+"""AIの今を daily-cockpit に送り、コックピットで押された返事を Orca に届ける（2026-12-18）。
 
-Orca から各ボットの項目（Items）と動いているかどうかを読み、コックピットの裏側（Cloudflare Worker）へ送る。
-送るのは ボット名・仕事の名前・質問文・状態・時刻・タスクのリンク（Notion のページID）だけ。会話の本文は送らない。
-Worker は最新の1回分だけ持つ。launchd が数分おきに動かす（mac/README.md）。
+送る: Orca から各ボットの項目（Items）と動いているかどうかを読み、コックピットの裏側（Cloudflare Worker）へ送る。
+  送るのは ボット名・仕事の名前・質問文と選択肢・状態・時刻・タスクのリンク（Notion のページID）・返事用の合い札 だけ。
+  会話の本文も、会話のIDも送らない。Worker は最新の1回分だけ持つ。
+
+返事: コックピットで選択肢が押されると、Worker に「合い札・何番目の質問・何番目の選択肢」の3つだけがたまる。
+  この Mac がそれを取りに行き、質問がまだ開いていて番号が合っているときだけ、Mac が持っている選択肢の文を
+  その会話へ `orca agent send` で送る。Web から来た文字は一切 Orca に渡さない。同じ質問に2度は送らない。
+  送った記録は ~/Library/Logs/daily-cockpit-ainow.log に残る。
+
+launchd が180秒おきに動かす（mac/README.md）。1回起きると約3分のあいだ、15秒おきに返事を見て、60秒おきに状態を送る。
 
 状態:
   ask  … 項目が「Needs you」（しんすけさんの返事待ち）
@@ -12,12 +19,19 @@ Worker は最新の1回分だけ持つ。launchd が数分おきに動かす（m
   wait … 項目が「Waiting」（ほかを待っている）
   項目のない会話でAIが動いているときは、仕事の名前を付けずに run として送る（会話の中身を送らないため）
 """
-import json, os, re, subprocess, sys, time, urllib.request
+import hashlib, json, os, re, secrets, subprocess, sys, time, urllib.request
 
 ORCA = '/Applications/Orca.app/Contents/Resources/bin/orca'
-URL = 'https://daily-cockpit-api.nagi-life-5s.workers.dev/ainow'
+BASE = 'https://daily-cockpit-api.nagi-life-5s.workers.dev'
+URL = BASE + '/ainow'
 KEY_FILE = os.path.expanduser('~/.config/daily-cockpit/ainow.key')
 ENV = {'PATH': '/usr/bin:/bin', 'HOME': os.path.expanduser('~')}
+DIR = os.path.expanduser('~/Library/Application Support/daily-cockpit')
+LAST = os.path.join(DIR, 'last.json')
+SALT = os.path.join(DIR, 'salt')          # 合い札を作るための、この Mac だけの乱数
+DONE = os.path.join(DIR, 'answered.json')  # 送った返事（合い札 → 質問の番号 → 選択肢の番号）と、処理ずみの受付番号
+HEARTBEAT = 300   # 変わっていなくても、この秒数に1回は送る（画面が「新しい情報」と分かるように）
+MAX_AGE = 1800    # これより古い返事は送らない（秒）
 
 
 def orca(*args):
@@ -26,6 +40,30 @@ def orca(*args):
     if not r.get('ok'):
         raise RuntimeError(str(r.get('error')))
     return r['result']
+
+
+def load(path, default):
+    try:
+        return json.load(open(path))
+    except Exception:
+        return default
+
+
+def save(path, obj):
+    tmp = path + '.tmp'
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f:
+        json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def salt():
+    try:
+        return open(SALT).read().strip()
+    except Exception:
+        s = secrets.token_hex(16)
+        with open(os.open(SALT, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f:
+            f.write(s)
+        return s
 
 
 def task_ids(links):
@@ -57,12 +95,14 @@ def question(q):
 
 
 def collect():
+    """戻り値: (Worker に送る中身, 合い札 → この Mac だけが持つ返事先)"""
     working = {}   # 会話ID → (ボット名, いつから)
     for w in orca('worktree', 'ps', '--since', '2d').get('worktrees', []):
         for a in w.get('agents', []):
             if a.get('state') == 'working' and w.get('bot'):
                 working[a.get('orcaSessionId')] = (w['bot'], a.get('stateStartedAt') or 0)
-    items, seen = [], set()
+    sent = load(DONE, {}).get('sent', {})
+    items, seen, book, sl = [], set(), {}, salt()
     for b in orca('bot', 'list').get('bots', []):
         name = b['name']
         try:
@@ -84,52 +124,126 @@ def collect():
             else:
                 continue   # これからの予定（Planned）などは送らない
             seen.add(chat)
-            items.append({'bot': name, 'title': i.get('title') or '', 'q': question(i.get('question')) if state == 'ask' else '',
-                          'qs': questions(i.get('question')) if state == 'ask' else [],
-                          'state': state, 'since': since, 'tasks': task_ids(i.get('links'))})
+            it = {'bot': name, 'title': i.get('title') or '', 'q': question(i.get('question')) if state == 'ask' else '',
+                  'qs': questions(i.get('question')) if state == 'ask' else [],
+                  'state': state, 'since': since, 'tasks': task_ids(i.get('links'))}
+            if state == 'ask' and chat and (i.get('chat') or {}).get('kind', 'chat') == 'chat' and any(q['opts'] for q in it['qs']):
+                # 合い札: 質問が出し直されると変わる。中身からは会話も質問も分からない
+                rk = hashlib.sha256((sl + '|' + str(i.get('uid')) + '|' + json.dumps(i.get('question'), sort_keys=True, ensure_ascii=False)).encode()).hexdigest()[:24]
+                it['rk'] = rk
+                book[rk] = {'chat': chat, 'bot': name, 'number': i.get('number'), 'title': it['title'], 'qs': [dict(q) for q in it['qs']]}
+                for n, q in enumerate(it['qs']):
+                    s = (sent.get(rk) or {}).get(str(n))
+                    if s and s.get('fail'):
+                        q['fail'] = True   # 届けられなかった（画面に「Orcaで返事して」と出す）
+                    elif s:
+                        q['sent'] = s['oi']
+            items.append(it)
     for chat, (bot, since) in working.items():
         if chat not in seen:
             items.append({'bot': bot, 'title': '', 'q': '', 'state': 'run', 'since': since, 'tasks': []})
-    return {'items': items}
+    return {'items': items}, book
 
 
-LAST = os.path.expanduser('~/Library/Application Support/daily-cockpit/last.json')
-HEARTBEAT = 300   # 変わっていなくても、この秒数に1回は送る（画面が「新しい情報」と分かるように）
-
-
-def send_if_changed():
-    payload = collect()
-    body = json.dumps(payload, ensure_ascii=False, sort_keys=True)
-    try:
-        last = json.load(open(LAST))
-    except Exception:
-        last = {}
-    if last.get('body') == body and time.time() - last.get('at', 0) < HEARTBEAT:
-        return 'same'
+def post(path, obj):
     key = open(KEY_FILE).read().strip()
-    req = urllib.request.Request(URL, data=body.encode(), method='POST',
+    body = obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False)
+    req = urllib.request.Request(BASE + path, data=body.encode(), method='POST',
                                  headers={'Content-Type': 'application/json', 'X-Ainow-Key': key, 'User-Agent': 'daily-cockpit-ainow'})
     with urllib.request.urlopen(req, timeout=30) as r:
-        res = '%s %s' % (r.status, r.read().decode()[:200])
-    json.dump({'body': body, 'at': time.time()}, open(LAST, 'w'))
-    return res
+        return r.status, r.read().decode()
+
+
+def send_if_changed(force=False):
+    payload, _ = collect()
+    body = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+    last = load(LAST, {})
+    if not force and last.get('body') == body and time.time() - last.get('at', 0) < HEARTBEAT:
+        return 'same'
+    st, txt = post('/ainow', body)
+    save(LAST, {'body': body, 'at': time.time()})
+    return '%s %s' % (st, txt[:200])
+
+
+def log(*a):
+    print(time.strftime('%m-%d %H:%M:%S'), *a, flush=True)
+
+
+def answers():
+    """コックピットで押された返事を取りに行き、Orca に届ける。届けた（または断った）ものは Worker から消す"""
+    st, txt = post('/ainow/answers', {})
+    got = json.loads(txt).get('answers') or []
+    done = load(DONE, {})
+    handled, sent = done.setdefault('handled', []), done.setdefault('sent', {})
+    new = [a for a in got if a.get('id') not in handled]
+    if not got:
+        return 0
+    n = 0
+    if new:
+        _, book = collect()   # 送る直前に、質問がまだ開いているかを Orca に確かめる
+        for a in new:
+            rk, qi, oi, at = str(a.get('rk')), a.get('qi'), a.get('oi'), (a.get('at') or 0) / 1000.0
+            b = book.get(rk)
+            why = ''
+            if not isinstance(qi, int) or not isinstance(oi, int) or isinstance(qi, bool) or isinstance(oi, bool):
+                why = '番号がおかしい'
+            elif time.time() - at > MAX_AGE:
+                why = '古すぎる'
+            elif not b:
+                why = '質問がもう閉じている'
+            elif not (0 <= qi < len(b['qs'])) or not (0 <= oi < len(b['qs'][qi]['opts'])):
+                why = '番号が範囲の外'
+            elif str(qi) in (sent.get(rk) or {}):
+                why = 'この質問にはもう送った'
+            handled.append(a.get('id'))
+            if why:
+                log('返事を送らなかった:', why)
+                continue
+            q = b['qs'][qi]
+            text = ('【コックピットから返事】「%s」の質問「%s」→「%s」\n'
+                    '（しんすけさんがコックピットでこの選択肢を押しました）') % (b['title'], q['q'], q['opts'][oi])
+            # 先に「送った」と書いてから送る（途中で落ちても2度は送らない）
+            sent.setdefault(rk, {})[str(qi)] = {'oi': oi, 'at': time.time()}
+            save(DONE, done)
+            try:
+                r = orca('agent', 'send', 'orca_session_id:' + b['chat'], text)
+                log('返事を送った:', b['bot'], '項目', b['number'], '質問', qi + 1, '選択肢', oi + 1, str(r.get('status') or '')[:40])
+                n += 1
+            except Exception as e:
+                sent[rk][str(qi)]['fail'] = True
+                log('返事を送れなかった（もう一度は送りません。Orcaで返事してください）:', b['bot'], '項目', b['number'], str(e)[:200])
+        # 古い記録を片付ける
+        for rk in [k for k, v in sent.items() if all(time.time() - x.get('at', 0) > 7 * 86400 for x in v.values())]:
+            del sent[rk]
+        done['handled'] = handled[-200:]
+        save(DONE, done)
+    post('/ainow/answers', {'ack': [a.get('id') for a in got if a.get('id') in done['handled']]})
+    return n
 
 
 def main():
     if '--dry-run' in sys.argv:
-        print(json.dumps(collect(), ensure_ascii=False, indent=1))
+        p, book = collect()
+        print(json.dumps(p, ensure_ascii=False, indent=1))
+        print('返事できる質問:', len(book), file=sys.stderr)
         return
-    # launchd は180秒おきに起こす。1回起きたら 0秒・60秒・120秒の3回見るので、実質1分おき
-    for n in range(3):
-        t0 = time.time()
+    # launchd は180秒おきに起こす。起きたら約3分のあいだ、15秒おきに返事を見て、60秒おきに状態を送る
+    t0 = time.time()
+    for n in range(12):
+        force = False
         try:
-            r = send_if_changed()
-            if r != 'same':
-                print(time.strftime('%m-%d %H:%M:%S'), r, flush=True)
+            force = answers() > 0
         except Exception as e:
-            print(time.strftime('%m-%d %H:%M:%S'), 'error', e, file=sys.stderr, flush=True)
-        if n < 2:
-            time.sleep(max(0, 60 - (time.time() - t0)))
+            print(time.strftime('%m-%d %H:%M:%S'), 'answers error', e, file=sys.stderr, flush=True)
+        if n % 4 == 0 or force:
+            try:
+                r = send_if_changed(force)
+                if r != 'same':
+                    log(r)
+            except Exception as e:
+                print(time.strftime('%m-%d %H:%M:%S'), 'error', e, file=sys.stderr, flush=True)
+        if n < 11:
+            time.sleep(max(0, t0 + (n + 1) * 15 - time.time()))
 
 
 if __name__ == '__main__':

@@ -67,6 +67,7 @@ const BODY_MAX_BLOCKS = 200;
 /* 画面から呼んでよい関数（これ以外は 404） */
 const PUBLIC_FNS = [
   'getAiNow',
+  'answerAi',
   'getWeek', 'getDay', 'getMonth', 'getSchoolWideTimetable', 'getScienceUnits', 'getScienceUnitDetail', 'getScienceLessons', 'setLessonSeqs', 'updateUnitPlan', 'getProjects', 'getProjectBody', 'getProjectDetail', 'updateProject',
   'updateLesson', 'createLesson', 'deleteLesson',
   'getDocs', 'searchDocs', 'updateDoc', 'getDocsHome', 'getDocsByKind', 'getDocBody', 'getJournalMonth',
@@ -114,6 +115,20 @@ export default {
       if (!clean) return json_({ error: 'bad payload' }, 400, cors);
       await env.AINOW.put('latest', JSON.stringify(clean));
       return json_({ ok: true, count: clean.items.length }, 200, cors);
+    }
+    /* コックピットで押された返事（合い札・質問の番号・選択肢の番号だけ）を Mac が取りに来る。ack で渡したものは消す */
+    if (request.method === 'POST' && url.pathname === '/ainow/answers') {
+      if (!env.AINOW_KEY || !env.AINOW) return json_({ error: 'not configured' }, 500, cors);
+      if (!safeEqual_(request.headers.get('X-Ainow-Key') || '', env.AINOW_KEY)) return json_({ error: 'unauthorized' }, 401, cors);
+      let body = null;
+      try { body = await request.json(); } catch (e) {}
+      const ack = body && Array.isArray(body.ack) ? body.ack.map(String) : [];
+      let list = await loadAns_(env);
+      if (ack.length) {
+        const left = list.filter(function (a) { return ack.indexOf(a.id) < 0; });
+        if (left.length !== list.length) { await env.AINOW.put('answers', JSON.stringify(left)); list = left; }
+      }
+      return json_({ answers: list }, 200, cors);
     }
     if (!m || request.method !== 'POST') return json_({ error: 'not found' }, 404, cors);
 
@@ -340,13 +355,27 @@ function cleanAiNow_(b) {
     x = x || {};
     return {
       bot: S(x.bot, 40), title: S(x.title, 120), q: S(x.q, 400),
-      qs: (Array.isArray(x.qs) ? x.qs : []).slice(0, 4).map(function (y) { y = y || {}; return { q: S(y.q, 200), opts: (Array.isArray(y.opts) ? y.opts : []).slice(0, 5).map(function (o) { return S(o, 60); }) }; }),
+      rk: S(x.rk, 32).toLowerCase().replace(/[^0-9a-f]/g, ''),   /* 返事用の合い札（Mac だけが、どの会話のことか知っている） */
+      qs: (Array.isArray(x.qs) ? x.qs : []).slice(0, 4).map(function (y) {
+        y = y || {};
+        const o = { q: S(y.q, 200), opts: (Array.isArray(y.opts) ? y.opts : []).slice(0, 5).map(function (o) { return S(o, 60); }) };
+        if (Number.isInteger(y.sent) && y.sent >= 0 && y.sent < o.opts.length) o.sent = y.sent;   /* もう返事を届けた選択肢 */
+        if (y.fail === true) o.fail = true;   /* 届けられなかった */
+        return o;
+      }),
       state: ['run', 'ask', 'wait', 'stop'].indexOf(x.state) >= 0 ? x.state : 'stop',
       since: Number(x.since) || 0,
       tasks: (Array.isArray(x.tasks) ? x.tasks : []).slice(0, 5).map(function (t) { return S(t, 32).toLowerCase().replace(/[^0-9a-f]/g, ''); }).filter(function (t) { return t.length === 32; })
     };
   });
   return { at: Date.now(), items };
+}
+/* まだ Mac が取りに来ていない返事（1時間より古いものは捨てる） */
+async function loadAns_(env) {
+  let list = [];
+  try { list = JSON.parse((await env.AINOW.get('answers')) || '[]'); } catch (e) {}
+  const lim = Date.now() - 3600000;
+  return (Array.isArray(list) ? list : []).filter(function (a) { return a && a.at > lim; });
 }
 const AI_NAMES = ['ブキヤさん', 'ジーティーくん', 'ポストちゃん', 'ラボくん', 'こよみさん', 'スライドくん', 'ミチルベさん', 'たよりくん', 'こころさん', 'こばんくん', 'もぐもぐさん', 'アンテナくん', 'こだまさん'];
 function mapTask_(pg) {
@@ -1231,7 +1260,32 @@ function createApi(env) {
       if (!env.AINOW) return null;
       const v = await env.AINOW.get('latest');
       if (!v) return null;
-      try { const o = JSON.parse(v); o.now = Date.now(); return o; } catch (e) { return null; }
+      try {
+        const o = JSON.parse(v); o.now = Date.now();
+        o.pend = (await loadAns_(env)).map(function (a) { return { rk: a.rk, qi: a.qi, oi: a.oi }; });   /* 送っている途中の返事 */
+        return o;
+      } catch (e) { return null; }
+    },
+
+    /* コックピットの選択肢を押した返事を受け付ける（2026-12-18）。
+       受けるのは 合い札・質問の番号・選択肢の番号 だけ。文字は受け取らない。今出ている質問と合わなければ断る。
+       Mac が取りに来て、Mac が持っている選択肢の文を Orca に届ける */
+    async answerAi(rk, qi, oi) {
+      if (!env.AINOW) return { ok: false, msg: 'まだ準備ができていません' };
+      rk = String(rk || '').toLowerCase().replace(/[^0-9a-f]/g, '').slice(0, 32);
+      let o = null;
+      try { o = JSON.parse(await env.AINOW.get('latest')); } catch (e) {}
+      if (!o || Date.now() - o.at >= 600000) return { ok: false, msg: 'Macからの知らせが止まっているので、今は返事を送れません。Orcaで返事してください' };
+      const it = rk ? (o.items || []).find(function (x) { return x.rk === rk && x.state === 'ask'; }) : null;
+      const q = it && Number.isInteger(qi) ? it.qs[qi] : null;
+      if (!q || !Number.isInteger(oi) || oi < 0 || oi >= q.opts.length) return { ok: false, msg: 'この質問はもう閉じています' };
+      if (q.fail) return { ok: false, msg: 'この質問は Orca で返事してください' };
+      if (typeof q.sent === 'number') return { ok: true, dup: true };
+      const list = await loadAns_(env);
+      if (list.some(function (a) { return a.rk === rk && a.qi === qi; })) return { ok: true, dup: true };
+      list.push({ id: crypto.randomUUID(), rk: rk, qi: qi, oi: oi, at: Date.now() });
+      await env.AINOW.put('answers', JSON.stringify(list.slice(-20)));
+      return { ok: true };
     },
 
     async checkAccess() {

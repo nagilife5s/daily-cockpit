@@ -147,3 +147,15 @@
 /* 質問の選択肢（見るだけ） */
 #gtd-root .k .opts{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 4px}
 #gtd-root .k .opts span{border:1px solid #efb04f;background:#fff;border-radius:5px;padding:1px 7px;font-size:10.5px;color:#7a4a05}
+
+/* 選択肢を押して返事する（2026-12-18） */
+#gtd-root .k .opts button{border:1px solid #e09a2b;background:#fff7e6;border-radius:6px;padding:4px 10px;font-size:11.5px;font-weight:700;color:#7a4a05;cursor:pointer;font-family:inherit;line-height:1.3}
+#gtd-root .k .opts button:hover{background:#ffe7b8}
+#gtd-root .k .opts button.sel{background:#e8940f;border-color:#e8940f;color:#fff}
+#gtd-root .k .opts span.on{background:#e8940f;border-color:#e8940f;color:#fff;font-weight:700}
+#gtd-root .k .opts span.off{opacity:.45}
+#gtd-root .k .ansnote{font-size:10.5px;color:#7a4a05;margin:0 0 4px}
+#gtd-root .k .anscf{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 5px;padding:6px 7px;border-radius:6px;background:#fff1cf;font-size:11.5px;color:#5b3703}
+#gtd-root .k .anscf span{flex:1 1 100%;font-weight:700}
+#gtd-root .k .anscf button{border:1px solid #c9a25a;background:#fff;border-radius:6px;padding:3px 12px;font-size:11.5px;cursor:pointer;font-family:inherit;color:#5b3703}
+#gtd-root .k .anscf button[data-anssend]{background:#e8940f;border-color:#e8940f;color:#fff;font-weight:700}

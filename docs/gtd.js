@@ -84,7 +84,7 @@
   }
 
   /* ---- AIの今 ---- */
-  var AI = { data: null, got: 0, asked: 0 };
+  var AI = { data: null, got: 0, asked: 0, sending: {}, fast: 0 };
   var AI_LABEL = { run: '動いている', ask: '返事待ち', wait: 'ほかを待っている', stop: '止まっている' };
   var AI_COL = { ask: 'REVIEW', run: 'DOING', wait: 'WAITING', stop: 'WAITING' };
   var STALE_MS = 600000;
@@ -105,7 +105,7 @@
     var n = Date.now();
     return { at: n - 60000, now: n, items: [
       { bot: 'ラボくん', title: '音の問題を入れる', q: '', state: 'run', since: n - 12 * 60000, tasks: [] },
-      { bot: 'ポストちゃん', title: '交流大会の扱い', q: '直す先の予定はどれですか？', qs: [{ q: '直す先の予定はどれですか？', opts: ['12/22の学年会', '1/8の職員会議'] }], state: 'ask', since: n - 5 * 3600000, tasks: [] },
+      { bot: 'ポストちゃん', title: '交流大会の扱い', rk: 'aa11', q: '直す先の予定はどれですか？', qs: [{ q: '直す先の予定はどれですか？', opts: ['12/22の学年会', '1/8の職員会議'] }], state: 'ask', since: n - 5 * 3600000, tasks: [] },
       { bot: 'ジーティーくん', title: '口座づくりを案内する', q: '', state: 'wait', since: n - 9 * 86400000, tasks: [] },
       { bot: 'ブキヤさん', title: '', q: '', state: 'run', since: n - 3 * 60000, tasks: [] },
       { bot: 'こよみさん', title: '理科室の片付け', q: '', state: 'stop', since: n - 2 * 3600000, tasks: ['tk05'] }
@@ -130,11 +130,46 @@
     var st = aiStale() ? '' : a.state, n = Math.min(14, Math.floor(aiSince(a) / 86400000));
     return st === 'wait' && n > 0 ? '<span class="dots" role="img" tabindex="0" aria-label="' + n + '日待っている" data-tip="' + n + '日待っている">' + new Array(n + 1).join('<i></i>') + '</span>' : '';
   }
-  function askHtml(a) {   /* 質問と選択肢（見るだけ。返事は Orca で） */
+  /* 送っている途中の返事（押してすぐ〜Mac が届けるまで）。3分たっても届かなければ、また押せるように戻す */
+  function going(rk, qi) {
+    var s = AI.sending[rk + ':' + qi];
+    if (s && Date.now() - s.at < 180000) return s.oi;
+    var p = (AI.data && AI.data.pend) || [];
+    for (var i = 0; i < p.length; i++) if (p[i].rk === rk && p[i].qi === qi) return p[i].oi;
+    return -1;
+  }
+  function askHtml(a) {   /* 質問と選択肢。選択肢を押すと、その返事が Orca に届く（文章で返すときは Orca で） */
     var qs = a.qs && a.qs.length ? a.qs : (a.q ? [{ q: a.q, opts: [] }] : []);
-    return qs.map(function (x) {
-      return '<p>' + E(x.q) + '</p>' + ((x.opts || []).length ? '<div class="opts">' + x.opts.map(function (o) { return '<span>' + E(o) + '</span>'; }).join('') + '</div>' : '');
+    var can = !!a.rk && !aiStale(), P = S.pend;
+    return qs.map(function (x, qi) {
+      var h = '<p>' + E(x.q) + '</p>', o = x.opts || [];
+      if (!o.length) return h;
+      if (x.fail) return h + '<div class="opts">' + o.map(function (t) { return '<span>' + E(t) + '</span>'; }).join('') + '</div><div class="ansnote">返事を届けられませんでした。Orcaで返事してください</div>';
+      var sent = typeof x.sent === 'number' ? x.sent : -1, go = sent < 0 && a.rk ? going(a.rk, qi) : -1, fix = sent >= 0 ? sent : go;
+      h += '<div class="opts">' + o.map(function (t, oi) {
+        if (fix >= 0) return '<span class="' + (oi === fix ? 'on' : 'off') + '">' + E(t) + '</span>';
+        if (!can) return '<span>' + E(t) + '</span>';
+        return '<button type="button" data-ans="' + E(a.rk) + '" data-qi="' + qi + '" data-oi="' + oi + '"' + (P && P.rk === a.rk && P.qi === qi && P.oi === oi ? ' class="sel"' : '') + '>' + E(t) + '</button>';
+      }).join('') + '</div>';
+      if (sent >= 0) h += '<div class="ansnote">返事を届けました。AIが動き出します</div>';
+      else if (go >= 0) h += '<div class="ansnote">返事を送っています…（Orcaに届くまで少しかかります）</div>';
+      else if (can && P && P.rk === a.rk && P.qi === qi && o[P.oi] != null) h += '<div class="anscf"><span>「' + E(o[P.oi]) + '」で返事する？</span><button type="button" data-anssend="1">送る</button><button type="button" data-anscancel="1">やめる</button></div>';
+      return h;
     }).join('');
+  }
+  function sendAnswer() {
+    var p = S.pend; if (!p) return;
+    S.pend = null;
+    var key = p.rk + ':' + p.qi;
+    AI.sending[key] = { oi: p.oi, at: Date.now() };
+    AI.fast = Date.now() + 150000;   /* しばらくは15秒おきに読み直す */
+    render();
+    if (typeof IS_GAS !== 'undefined' && !IS_GAS) { showToast('（見本）返事を送りました'); return; }
+    function fail(msg) { delete AI.sending[key]; showToast(msg || '返事を送れませんでした。Orcaで返事してください'); render(); }
+    google.script.run.withSuccessHandler(function (r) {
+      if (r && r.ok) showToast('返事を送りました。Orcaに届くまで少しかかります');
+      else fail(r && r.msg);
+    }).withFailureHandler(function () { fail(); }).answerAi(p.rk, p.qi, p.oi);
   }
   function aiCard(a) {
     var st = aiStale() ? '' : a.state;
@@ -344,7 +379,11 @@
       if ((x = c('[data-golane]'))) { k = x.closest('.k'); move(k.dataset.id, null, x.dataset.golane); return; }
       if ((x = c('[data-to]'))) { k = x.closest('.k'); move(k.dataset.id, x.dataset.to); return; }
       if ((x = c('.mv'))) { var mid = x.closest('.k').dataset.id; S.menu = S.menu === mid ? null : mid; render(); return; }
-      if (c('.k.notask')) { showToast('ここは見るだけです。返事は Orca でします'); return; }
+      if ((x = c('[data-ans]'))) { S.pend = { rk: x.dataset.ans, qi: +x.dataset.qi, oi: +x.dataset.oi }; S.menu = null; render(); return; }
+      if (c('[data-anscancel]')) { S.pend = null; render(); return; }
+      if (c('[data-anssend]')) { sendAnswer(); return; }
+      if (c('.opts,.ansnote,.anscf')) return;
+      if (c('.k.notask')) { showToast('このカードは開けません。選択肢のない返事は Orca でします'); return; }
       if ((x = c('.k'))) { S.menu = null; openTaskEditor(x.dataset.id); return; }
       if ((x = c('[data-edit]'))) { openTaskEditor(x.dataset.edit); return; }
       if ((x = c('[data-pj]'))) { S.sel = S.sel === x.dataset.pj ? null : x.dataset.pj; render(); return; }
@@ -363,11 +402,14 @@
       e.preventDefault(); k.classList.remove('over');
       if (byId(drag)) move(drag, k.dataset.col, k.dataset.lane);
     });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (S.menu || S.pick) && state.mode === 'gtd') { S.menu = S.pick = null; render(); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (S.menu || S.pick || S.pend) && state.mode === 'gtd') { S.menu = S.pick = S.pend = null; render(); } });
   }
 
   /* 開いている間は1分おきに読み直す */
   setInterval(function () { if (typeof state !== 'undefined' && state.mode === 'gtd' && !document.hidden) { loadAi(true); if (typeof IS_GAS !== 'undefined' && !IS_GAS && !S.pick && !S.menu) render(); } }, 30000);
+
+  /* 返事を送ったあとは、しばらく15秒おきに読み直す（届いたことを早く見せる） */
+  setInterval(function () { if (Date.now() < AI.fast && typeof state !== 'undefined' && state.mode === 'gtd' && !document.hidden && typeof IS_GAS !== 'undefined' && IS_GAS) loadAi(true); }, 15000);
 
   window.renderGtdTab = render;
   window.gtdHeadline = function () { return ''; };

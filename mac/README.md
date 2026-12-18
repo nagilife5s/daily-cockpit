@@ -18,3 +18,9 @@ Orca の各ボットの項目と「動いているか」を読み、3分おき�
     launchctl bootout gui/$(id -u)/com.nagira.daily-cockpit.ainow
     sudo rm "$HOME/Library/LaunchAgents/com.nagira.daily-cockpit.ainow.plist"   # 上の sudo cp をした場合
     rm -r "$HOME/Library/Application Support/daily-cockpit" ~/.config/daily-cockpit
+
+## コックピットから返事を届ける（2026-12-18）
+
+- 画面で選択肢が押されると、Worker に「合い札・質問の番号・選択肢の番号」だけがたまる。このプログラムが15秒おきに取りに行き、質問がまだ開いているときだけ、Mac が持っている選択肢の文を `orca agent send` でその会話へ送る。
+- 会話のIDと合い札の対応は Mac の中だけ（送らない）。同じ質問に2度は送らない。送れなかったときも送り直さない。
+- この Mac だけのファイル: `~/Library/Application Support/daily-cockpit/` の `salt`（合い札用の乱数）と `answered.json`（送った返事の記録）。送った記録はログにも残る。

@@ -143,3 +143,7 @@
 #gtd-root .morebtn{border:1px dashed #b6c3d6;background:transparent;border-radius:6px;padding:3px 8px;font-size:10.5px;color:#64748b;width:100%}
 #gtd-root .morebtn:hover{background:#fcfdff}
 @media (max-width:700px){#gtd-root .tb.n3 .row{grid-template-columns:30px 1fr}}
+
+/* 質問の選択肢（見るだけ） */
+#gtd-root .k .opts{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 4px}
+#gtd-root .k .opts span{border:1px solid #efb04f;background:#fff;border-radius:5px;padding:1px 7px;font-size:10.5px;color:#7a4a05}

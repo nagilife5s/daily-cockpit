@@ -12,7 +12,7 @@ Worker は最新の1回分だけ持つ。launchd が数分おきに動かす（m
   wait … 項目が「Waiting」（ほかを待っている）
   項目のない会話でAIが動いているときは、仕事の名前を付けずに run として送る（会話の中身を送らないため）
 """
-import json, os, re, subprocess, sys, urllib.request
+import json, os, re, subprocess, sys, time, urllib.request
 
 ORCA = '/Applications/Orca.app/Contents/Resources/bin/orca'
 URL = 'https://daily-cockpit-api.nagi-life-5s.workers.dev/ainow'
@@ -38,6 +38,15 @@ def task_ids(links):
         for m in re.findall(r'[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', s):
             ids.append(m.replace('-', ''))
     return ids[:5]
+
+
+def questions(q):
+    """質問ごとの文と選択肢"""
+    out = []
+    for d in (q or {}).get('decisions') or []:
+        if d.get('question'):
+            out.append({'q': str(d['question'])[:200], 'opts': [str(r.get('label') or '')[:60] for r in (d.get('replies') or [])][:5]})
+    return out[:4]
 
 
 def question(q):
@@ -76,6 +85,7 @@ def collect():
                 continue   # これからの予定（Planned）などは送らない
             seen.add(chat)
             items.append({'bot': name, 'title': i.get('title') or '', 'q': question(i.get('question')) if state == 'ask' else '',
+                          'qs': questions(i.get('question')) if state == 'ask' else [],
                           'state': state, 'since': since, 'tasks': task_ids(i.get('links'))})
     for chat, (bot, since) in working.items():
         if chat not in seen:
@@ -83,16 +93,43 @@ def collect():
     return {'items': items}
 
 
-def main():
+LAST = os.path.expanduser('~/Library/Application Support/daily-cockpit/last.json')
+HEARTBEAT = 300   # 変わっていなくても、この秒数に1回は送る（画面が「新しい情報」と分かるように）
+
+
+def send_if_changed():
     payload = collect()
-    if '--dry-run' in sys.argv:
-        print(json.dumps(payload, ensure_ascii=False, indent=1))
-        return
+    body = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+    try:
+        last = json.load(open(LAST))
+    except Exception:
+        last = {}
+    if last.get('body') == body and time.time() - last.get('at', 0) < HEARTBEAT:
+        return 'same'
     key = open(KEY_FILE).read().strip()
-    req = urllib.request.Request(URL, data=json.dumps(payload).encode(), method='POST',
+    req = urllib.request.Request(URL, data=body.encode(), method='POST',
                                  headers={'Content-Type': 'application/json', 'X-Ainow-Key': key, 'User-Agent': 'daily-cockpit-ainow'})
     with urllib.request.urlopen(req, timeout=30) as r:
-        print(r.status, r.read().decode()[:200])
+        res = '%s %s' % (r.status, r.read().decode()[:200])
+    json.dump({'body': body, 'at': time.time()}, open(LAST, 'w'))
+    return res
+
+
+def main():
+    if '--dry-run' in sys.argv:
+        print(json.dumps(collect(), ensure_ascii=False, indent=1))
+        return
+    # launchd は180秒おきに起こす。1回起きたら 0秒・60秒・120秒の3回見るので、実質1分おき
+    for n in range(3):
+        t0 = time.time()
+        try:
+            r = send_if_changed()
+            if r != 'same':
+                print(time.strftime('%m-%d %H:%M:%S'), r, flush=True)
+        except Exception as e:
+            print(time.strftime('%m-%d %H:%M:%S'), 'error', e, file=sys.stderr, flush=True)
+        if n < 2:
+            time.sleep(max(0, 60 - (time.time() - t0)))
 
 
 if __name__ == '__main__':

@@ -47,10 +47,11 @@
   .top .tabbar button:hover{background:rgba(34,51,72,.06)}
   .top .tabbar .tbadge{position:static;margin-left:auto}
   /* 日送り: タブの下。Main 以外では場所だけ残して隠す（タブの位置が動かないように、タブより下に置いた） */
-  .top .weeknav.headdaynav{display:grid;grid-template-columns:28px 1fr 28px;gap:6px 4px;align-items:center;margin-top:6px;padding:10px 6px;border-top:1px solid rgba(34,51,72,.12)}
-  .top .weeknav.headdaynav .range{min-width:0;font-size:13px}
-  .top .weeknav.headdaynav .calwrap{grid-column:1 / 2;display:inline-flex}
-  .top .weeknav.headdaynav .thisweek{grid-column:2 / 4;width:100%;border-radius:8px}
+  .top .weeknav.headdaynav{display:grid;grid-template-columns:22px 1fr 22px 24px auto;gap:3px;align-items:center;margin-top:4px;padding:8px 2px;border-top:1px solid rgba(34,51,72,.12)}
+  .top .weeknav.headdaynav .range{min-width:0;font-size:12px;text-align:center;white-space:nowrap}
+  .top .weeknav.headdaynav .arrow{width:22px;min-width:0;padding:0}
+  .top .weeknav.headdaynav .calwrap{display:inline-flex}
+  .top .weeknav.headdaynav .thisweek{border-radius:6px;padding:2px 6px;font-size:11px;min-width:0}
   .top .weeknav button{border-radius:8px}
   .top .spacer{flex:1 1 auto;min-height:8px}
   .ude{flex-direction:column;align-items:flex-start;gap:8px}

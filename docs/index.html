@@ -2176,8 +2176,8 @@ dcApplyLook();
   .ck-pend { display: block; margin-top: 10px; border: 0; background: transparent; color: var(--ink-3); font-size: var(--fs-xs); padding: 4px 2px; cursor: pointer; }
 }
 </style>
-<link rel="stylesheet" href="look.css?v=20261218d">
-<link rel="stylesheet" href="gtd.css?v=20261218d">
+<link rel="stylesheet" href="look.css?v=20261218e">
+<link rel="stylesheet" href="gtd.css?v=20261218e">
 </head>
 <body>
 <div id="app">
@@ -2465,8 +2465,8 @@ dcApplyLook();
   </main>
 </div>
 
-<script src="api.js?v=20261218d"></script>
-<script src="gtd.js?v=20261218d"></script>
+<script src="api.js?v=20261218e"></script>
+<script src="gtd.js?v=20261218e"></script>
 <script>
 /* ==========================================================================
    0. 環境判定・検証フラグ
@@ -9261,7 +9261,6 @@ function sideDay() {
   box.hidden = !all.length;
   box.textContent = '';
   if (!all.length) return;
-  box.appendChild(el('div', 'sd-h', 'TODAY'));
   allDay.forEach(function (r) { var c = el('div', 'sd-all', r.name); c.title = '終日　' + r.name; box.appendChild(c); });
   /* 時間の軸（Main の Day と同じ見方）。8時〜17時を基本に、予定がはみ出す日は広げる */
   var spans = rows.map(function (r, i) {

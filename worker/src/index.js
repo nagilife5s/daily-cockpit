@@ -340,6 +340,7 @@ function cleanAiNow_(b) {
     x = x || {};
     return {
       bot: S(x.bot, 40), title: S(x.title, 120), q: S(x.q, 400),
+      qs: (Array.isArray(x.qs) ? x.qs : []).slice(0, 4).map(function (y) { y = y || {}; return { q: S(y.q, 200), opts: (Array.isArray(y.opts) ? y.opts : []).slice(0, 5).map(function (o) { return S(o, 60); }) }; }),
       state: ['run', 'ask', 'wait', 'stop'].indexOf(x.state) >= 0 ? x.state : 'stop',
       since: Number(x.since) || 0,
       tasks: (Array.isArray(x.tasks) ? x.tasks : []).slice(0, 5).map(function (t) { return S(t, 32).toLowerCase().replace(/[^0-9a-f]/g, ''); }).filter(function (t) { return t.length === 32; })

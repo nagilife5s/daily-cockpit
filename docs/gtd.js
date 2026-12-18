@@ -1,5 +1,5 @@
 /* GTDタブ（2026-12-18）。PROJECT と TASK のボード1枚。
-   上の段 FOCUS＝自分の手でやる／下の段 AUTOPILOT＝AIに任せている。右へ動かすと進み、上下に動かすと担当が替わる。
+   AUTOPILOT＝AIに任せている（上の段。件数が少なく、返事待ちをすぐ見たいので上。2026-12-18 本人の指摘で入れ替え）／FOCUS＝自分の手でやる（下の段）。右へ動かすと進み、上下に動かすと担当が替わる。
    ★タスクは本物（index.html の DUMMY_TASKS ＝ Notion の DB_TASK を読んだもの。?mock=1 のときだけ見本）。
      動かすと Store.updateTask で Notion に書く。期限は動かしても変えない。
    ★「AIの今」（動いている・返事待ち・ほかを待つ・止まっている の印、タスクのないAIの仕事）は Worker の getAiNow から読む。
@@ -105,14 +105,14 @@
     var n = Date.now();
     return { at: n - 60000, now: n, items: [
       { bot: 'ラボくん', title: '音の問題を入れる', q: '', state: 'run', since: n - 12 * 60000, tasks: [] },
-      { bot: 'ポストちゃん', title: '交流大会の扱い', q: '直す先の予定はどれですか？', state: 'ask', since: n - 5 * 3600000, tasks: [] },
+      { bot: 'ポストちゃん', title: '交流大会の扱い', q: '直す先の予定はどれですか？', qs: [{ q: '直す先の予定はどれですか？', opts: ['12/22の学年会', '1/8の職員会議'] }], state: 'ask', since: n - 5 * 3600000, tasks: [] },
       { bot: 'ジーティーくん', title: '口座づくりを案内する', q: '', state: 'wait', since: n - 9 * 86400000, tasks: [] },
       { bot: 'ブキヤさん', title: '', q: '', state: 'run', since: n - 3 * 60000, tasks: [] },
       { bot: 'こよみさん', title: '理科室の片付け', q: '', state: 'stop', since: n - 2 * 3600000, tasks: ['tk05'] }
     ] };
   }
   function loadAi(force) {
-    if (!force && Date.now() - AI.asked < 55000) return;
+    if (!force && Date.now() - AI.asked < 25000) return;
     AI.asked = Date.now();
     if (typeof IS_GAS !== 'undefined' && !IS_GAS) { AI.data = sampleAi(); AI.got = Date.now(); return; }
     google.script.run.withSuccessHandler(function (d) {
@@ -130,11 +130,17 @@
     var st = aiStale() ? '' : a.state, n = Math.min(14, Math.floor(aiSince(a) / 86400000));
     return st === 'wait' && n > 0 ? '<span class="dots" role="img" tabindex="0" aria-label="' + n + '日待っている" data-tip="' + n + '日待っている">' + new Array(n + 1).join('<i></i>') + '</span>' : '';
   }
+  function askHtml(a) {   /* 質問と選択肢（見るだけ。返事は Orca で） */
+    var qs = a.qs && a.qs.length ? a.qs : (a.q ? [{ q: a.q, opts: [] }] : []);
+    return qs.map(function (x) {
+      return '<p>' + E(x.q) + '</p>' + ((x.opts || []).length ? '<div class="opts">' + x.opts.map(function (o) { return '<span>' + E(o) + '</span>'; }).join('') + '</div>' : '');
+    }).join('');
+  }
   function aiCard(a) {
     var st = aiStale() ? '' : a.state;
     return '<div class="k notask ' + (st === 'ask' ? 'ask ' : '') + (st === 'stop' ? 'stop' : '') + '">' +
       '<div class="r"><button class="nm">' + E(a.title || 'タスクのない仕事') + '</button>' + botFace(a.bot, a) + '</div>' +
-      (st === 'ask' && a.q ? '<p>' + E(a.q) + '</p>' : '') +
+      (st === 'ask' ? askHtml(a) : '') +
       '<div class="m"><span class="tag p5">' + E(a.bot) + '</span>' + days(a) + '</div></div>';
   }
 
@@ -157,7 +163,7 @@
     var cal = d ? '<span class="cal" role="img" tabindex="0" aria-label="期限 ' + md(d) + '" data-tip="期限 ' + md(d) + '"><s>' + (+d.slice(5, 7)) + '</s><b>' + (+d.slice(8, 10)) + '</b></span>' : '';
     var st = t.status === 'In Progress' ? mark('run', '進行中') : (t.status === '中断' ? mark('pause', '中断中') : '');
     var a = aiFor(t), as = a && !aiStale() ? a.state : '';
-    if (as === 'ask' && a.q) note = '<p>' + E(a.q) + '</p>';
+    if (as === 'ask' && askHtml(a)) note = askHtml(a);
     return '<div class="k ' + (as === 'ask' ? 'ask ' : '') + (as === 'stop' ? 'stop' : '') + '" data-id="' + E(t.id) + '" draggable="true">' +
       '<div class="r"><button class="nm">' + E(t.name) + '</button>' + (a ? botFace(a.bot, a) : (laneOf(t) === 'auto' ? avatar(t) : '')) + '</div>' + note +
       '<div class="m">' + (pn ? '<span class="tag ' + pcolor(id) + '">' + E(pn) + '</span>' : '') + cal + st + (a ? days(a) : '') +
@@ -249,7 +255,7 @@
       '<div class="tabs">' + cols.map(function (c) { return '<button class="en" data-tab="' + c + '" aria-pressed="' + (S.cur === c) + '">' + c + ' ' + count[c] + '</button>'; }).join('') + '</div>' +
       '<div class="x"><div class="tb n' + cols.length + '"><div class="row hd"><span></span>' + cols.map(function (c) {
         return '<span class="en">' + c + '<em class="' + (c in prev && prev[c] !== count[c] ? 'flash' : '') + '">' + count[c] + '</em></span>';
-      }).join('') + '</div>' + (S.view !== 'AUTOPILOT' ? lane('focus', 'FOCUS') : '') + (S.view !== 'FOCUS' ? lane('auto', 'AUTOPILOT') : '') + '</div></div>' +
+      }).join('') + '</div>' + (S.view !== 'FOCUS' ? lane('auto', 'AUTOPILOT') : '') + (S.view !== 'AUTOPILOT' ? lane('focus', 'FOCUS') : '') + '</div></div>' +
       (S.only ? '' : (later.length ? '<details><summary>明日以降の予定（' + later.length + '）</summary>' + rows(later, true) + '</details>' : '') +
       (some.length ? '<details><summary>いつかやる（' + some.length + '）</summary>' + rows(some, false) + '</details>' : '')) + '</div>';
     var main = R.querySelector('.gmain');
@@ -361,7 +367,7 @@
   }
 
   /* 開いている間は1分おきに読み直す */
-  setInterval(function () { if (typeof state !== 'undefined' && state.mode === 'gtd' && !document.hidden) { loadAi(true); if (typeof IS_GAS !== 'undefined' && !IS_GAS && !S.pick && !S.menu) render(); } }, 60000);
+  setInterval(function () { if (typeof state !== 'undefined' && state.mode === 'gtd' && !document.hidden) { loadAi(true); if (typeof IS_GAS !== 'undefined' && !IS_GAS && !S.pick && !S.menu) render(); } }, 30000);
 
   window.renderGtdTab = render;
   window.gtdHeadline = function () { return ''; };

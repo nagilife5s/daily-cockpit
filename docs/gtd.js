@@ -84,7 +84,7 @@
   }
 
   /* ---- AIの今 ---- */
-  var AI = { data: null, got: 0, asked: 0, sending: {}, fast: 0 };
+  var AI = { data: null, got: 0, asked: 0, sending: {}, req: {}, fast: 0 };
   var AI_LABEL = { run: '動いている', ask: '返事待ち', wait: 'ほかを待っている', stop: '止まっている' };
   var AI_COL = { ask: 'REVIEW', run: 'DOING', wait: 'WAITING', stop: 'WAITING' };
   var STALE_MS = 600000;
@@ -119,6 +119,7 @@
     if (typeof IS_GAS !== 'undefined' && !IS_GAS) { AI.data = sampleAi(); AI.got = Date.now(); return; }
     google.script.run.withSuccessHandler(function (d) {
       AI.data = d || null; AI.got = Date.now();
+      checkReqs();
       if (state.mode === 'gtd' && !S.pick) render();
       if (typeof udeSay === 'function') udeSay();
     }).withFailureHandler(function () {}).getAiNow();
@@ -193,7 +194,7 @@
     });
     return n && !open && qs.length === (a.qs || []).length ? 'DOING' : 'REVIEW';   /* 全部に返事を押したら、すぐ DOING へ */
   }
-  function viewCol(t) { var c = colOf(t); if (!c || c === 'DONE') return c; return aiCol(aiFor(t)) || c; }
+  function viewCol(t) { var c = colOf(t); if (!c || c === 'DONE') return c; if (asking(t)) return 'DOING'; return aiCol(aiFor(t)) || c; }
   function looseCol(a) { return aiCol(a) || AI_COL[a.state]; }
   function aiCard(a) {
     var st = aiState(a);
@@ -214,13 +215,56 @@
     return '<div class="menu">' + COLS.filter(function (c) { return c !== c0; }).map(function (c) { return '<button data-to="' + c + '">' + c + '</button>'; }).join('') +
       '<button data-golane="' + (auto ? 'focus' : 'auto') + '">' + (auto ? '↑ FOCUS' : '↓ AUTOPILOT') + '</button>' + (auto ? '<button data-repick="1">AIを選び直す</button>' : '') + '</div>';
   }
-  /* FOCUS のカードの2つのスタート（2026-12-18 デザイン案）。「始める」＝自分で手を動かす、「おねがい」＝うでまるに頼む */
-  var ACTV = (location.search.match(/actv=(\w+)/) || [])[1] || 'icon';   /* デザインの見比べ用（決まったら消す） */
+  /* FOCUS のカードの2つのスタート（2026-12-18）。▶＝自分で手を動かす、うでまるの顔＝うでまるに頼む */
   function acts(t, c) {
-    if (laneOf(t) !== 'focus' || ['INBOX', 'TODAY', 'DOING'].indexOf(c) < 0) return '';
+    if (viewLane(t) !== 'focus' || ['INBOX', 'TODAY', 'DOING'].indexOf(c) < 0) return '';
     if (S.req === t.id) return '<div class="reqcf"><span><img src="chara/udemaru.jpg" alt="">うでまるにお願いする？</span><button type="button" data-reqsend="1">お願いする</button><button type="button" data-reqcancel="1">やめる</button></div>';
-    return '<div class="acts">' + (c !== 'DOING' ? '<button type="button" class="go" data-start="1" title="自分で始める（時間を計りはじめます）">▶<b> 始める</b></button>' : '') +
-      '<button type="button" class="go ude" data-req="1" title="うでまるにお願いする"><img src="chara/udemaru.jpg" alt="うでまるにお願いする"><b>おねがい</b></button></div>';
+    return '<div class="acts">' + (c !== 'DOING' ? '<button type="button" class="go" data-start="1" title="自分で始める（時間を計りはじめます）" aria-label="自分で始める">▶</button>' : '') +
+      (aiFor(t) ? '' : '<button type="button" class="go ude" data-req="1" title="うでまるにお願いする" aria-label="うでまるにお願いする"><img src="chara/udemaru.jpg" alt=""></button>') + '</div>';
+  }
+  /* うでまるへの「おねがい」。押したらすぐ AUTOPILOT の DOING に見せ、Mac が Orca に届けたら Notion も変わる。
+     届かなければ元の場所に戻して知らせる */
+  function asking(t) {
+    if (!t || t.assignee === 'AI') return false;
+    var k = norm(t.id), q = (AI.data && AI.data.reqs) || [];
+    return !!AI.req[k] || q.some(function (r) { return r.task === k; });
+  }
+  function viewLane(t) { return asking(t) ? 'auto' : laneOf(t); }
+  function taken(t) {   /* 届いた。裏側が Notion に書いたのと同じ形を、手元にも写す */
+    t.assignee = 'AI'; t.ai = NAME.udemaru; t.status = 'In Progress'; t.startedAt = null;
+    if (t.date !== today()) { t.date = today(); t.period = null; t.time = null; }
+    syncWeekTask(t);
+  }
+  function checkReqs() {   /* 届いたか・届かなかったかを、知らせを読むたびに確かめる */
+    var done = (AI.data && AI.data.reqDone) || [], wait = (AI.data && AI.data.reqs) || [];
+    Object.keys(AI.req).forEach(function (k) {
+      var q = AI.req[k], t = all().filter(function (x) { return norm(x.id) === k; })[0];
+      var r = q.id && done.filter(function (x) { return x.id === q.id; })[0];
+      if (r) {
+        delete AI.req[k];
+        if (r.ok) { if (t && t.assignee !== 'AI') taken(t); showToast('うでまるにお願いが届きました'); }
+        else showToast('お願いを届けられませんでした。タスクは元のままです');
+      } else if (Date.now() - q.at > 180000 && !wait.some(function (x) { return x.task === k; })) {
+        delete AI.req[k];
+        showToast('お願いが届いたか分かりません。Orcaのうでまるを確かめてください');
+      }
+    });
+  }
+  function sendRequest(id) {
+    var t = byId(id); if (!t || asking(t)) return;
+    var k = norm(t.id);
+    AI.req[k] = { at: Date.now() };
+    AI.fast = Date.now() + 150000;
+    render();
+    if (typeof IS_GAS !== 'undefined' && !IS_GAS) {
+      setTimeout(function () { if (!AI.req[k]) return; delete AI.req[k]; taken(t); showToast('（見本）うでまるにお願いしました'); render(); }, 900);
+      return;
+    }
+    function fail(msg) { delete AI.req[k]; showToast(msg || 'お願いを送れませんでした。タスクは元のままです'); render(); }
+    google.script.run.withSuccessHandler(function (r) {
+      if (r && r.ok) { if (AI.req[k]) AI.req[k].id = r.id; showToast('お願いを送りました。うでまるに届くまで少しかかります'); }
+      else fail(r && r.msg);
+    }).withFailureHandler(function () { fail(); }).requestAi(t.id);
   }
   function card(t) {
     var c = viewCol(t), id = pid(t), pn = pname(id);
@@ -232,10 +276,11 @@
     var a = aiFor(t), as = aiState(a);
     if (as === 'ask' && askHtml(a)) note = askHtml(a);
     else if (a && doneHtml(a)) note = doneHtml(a);
+    if (asking(t)) note = '<div class="ansnote">うでまるにお願いしています…（届くまで少しかかります）</div>';
     return '<div class="k ' + (as === 'ask' ? 'ask ' : '') + (as === 'stop' ? 'stop' : '') + '" data-id="' + E(t.id) + '" draggable="true">' +
-      '<div class="r"><button class="nm">' + E(t.name) + '</button>' + (a ? botFace(a.bot, a) : (laneOf(t) === 'auto' ? avatar(t) : '')) + '</div>' + note +
+      '<div class="r"><button class="nm">' + E(t.name) + '</button>' + (a ? botFace(a.bot, a) : (asking(t) ? avatar({ ai: NAME.udemaru }) : (laneOf(t) === 'auto' ? avatar(t) : ''))) + '</div>' + note +
       '<div class="m">' + (pn ? '<span class="tag ' + pcolor(id) + '">' + E(pn) + '</span>' : '') + cal + st + (a ? days(a) : '') +
-      (ACTV === 'icon' && S.req !== t.id ? acts(t, c).replace('class="acts"', 'class="acts inl"') : '') + '<button class="mv" aria-label="ほかの列へ移す" title="ほかの列へ移す">⋯</button></div>' + (ACTV === 'icon' && S.req !== t.id ? '' : acts(t, c).replace('class="acts"', 'class="acts ' + ACTV + '"')) +
+      '<span class="rt">' + (S.req === t.id ? '' : acts(t, c)) + (asking(t) ? '' : '<button class="mv" aria-label="ほかの列へ移す" title="ほかの列へ移す">⋯</button>') + '</span></div>' + (S.req === t.id ? acts(t, c) : '') +
       (S.menu === t.id ? moves(t) : '') + '</div>';
   }
 
@@ -274,12 +319,12 @@
 
     var count = {};
     function list(c, lane) {
-      return onBoard.filter(function (t) { return shown(t) && viewCol(t) === c && laneOf(t) === lane; })
+      return onBoard.filter(function (t) { return shown(t) && viewCol(t) === c && viewLane(t) === lane; })
         .sort(function (a, b) { return (a.deadline || '9').localeCompare(b.deadline || '9') || ((a.order == null ? 1e9 : a.order) - (b.order == null ? 1e9 : b.order)) || String(a.name).localeCompare(String(b.name), 'ja'); });
     }
     var loose = S.sel ? [] : aiLoose(), stale = aiStale();
     COLS.forEach(function (c) {
-      count[c] = onBoard.filter(function (t) { return shown(t) && viewCol(t) === c && (S.view === 'ALL' || laneOf(t) === (S.view === 'FOCUS' ? 'focus' : 'auto')); }).length +
+      count[c] = onBoard.filter(function (t) { return shown(t) && viewCol(t) === c && (S.view === 'ALL' || viewLane(t) === (S.view === 'FOCUS' ? 'focus' : 'auto')); }).length +
         (S.view === 'FOCUS' ? 0 : loose.filter(function (a) { return looseCol(a) === c; }).length);
     });
     function nAi(k) { return aiItems().filter(function (a) { return aiState(a) === k; }).length; }
@@ -330,7 +375,7 @@
     if (!main) { R.innerHTML = '<div class="gmain"></div><div class="layer"></div>'; main = R.querySelector('.gmain'); }
     /* AUTOPILOT へ移すときは、どのAIかを選ぶ。担当が替わるだけで、AIへの依頼は出ない */
     R.querySelector('.layer').innerHTML = S.pick && byId(S.pick.id) ? '<div class="veil"></div><div class="dlg" role="dialog" aria-label="どのAIに任せるか"><button class="close">やめる</button><h5>どのAIに任せますか</h5>' +
-      '<div>担当が替わるだけで、AIへの依頼は出ません。</div><div class="pick">' + Object.keys(NAME).map(function (w) {
+      '<div>担当が替わるだけで、AIへの依頼は出ません。</div><div class="pick">' + Object.keys(NAME).filter(function (w) { return w !== 'udemaru'; }).map(function (w) {
         return '<button data-ai="' + w + '">' + (NOIMG[w] ? '<span class="noimg">' + NAME[w].charAt(0) + '</span>' : '<img src="chara/' + w + '.jpg" alt="">') + NAME[w] + '</button>';
       }).join('') + '</div></div>' : '';
     var wasOpen = [].map.call(main.querySelectorAll('details'), function (d) { return d.open; });
@@ -351,6 +396,7 @@
   /* 右へ＝列、上下＝担当。期限は変えない。書くのは status／実施予定日／タスク種別／担当／時間の記録だけ */
   function move(id, col, lane, ai) {
     var t = byId(id); if (!t) return;
+    if (asking(t)) { S.menu = null; showToast('うでまるにお願いしている途中です'); render(); return; }
     if (lane === 'auto' && laneOf(t) !== 'auto' && !ai) { S.menu = null; S.pick = { id: id, col: col }; render(); return; }   /* 先にどのAIかを選ぶ */
     var from = colOf(t), cc = col && col !== from, cl = lane && lane !== laneOf(t), oldAi = t.ai || null;
     var newAi = lane === 'focus' ? null : (ai ? NAME[ai] : oldAi), ca = newAi !== oldAi;
@@ -416,9 +462,7 @@
       if (c('[data-req]')) { S.req = c('.k').dataset.id; S.menu = null; render(); return; }
       if (c('[data-reqcancel]')) { S.req = null; render(); return; }
       if (c('[data-reqsend]')) {
-        var rid = S.req; S.req = null;
-        if (typeof IS_GAS !== 'undefined' && !IS_GAS) { move(rid, 'DOING', 'auto', 'udemaru'); showToast('（見本）うでまるにお願いしました'); }
-        else { render(); showToast('お願いの仕組みは準備中です'); }
+        var rid = S.req; S.req = null; sendRequest(rid);
         return;
       }
       if (c('.acts,.reqcf')) return;
@@ -445,7 +489,7 @@
       e.preventDefault(); k.classList.remove('over');
       if (byId(drag)) move(drag, k.dataset.col, k.dataset.lane);
     });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (S.menu || S.pick || S.pend) && state.mode === 'gtd') { S.menu = S.pick = S.pend = null; render(); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (S.menu || S.pick || S.pend || S.req) && state.mode === 'gtd') { S.menu = S.pick = S.pend = S.req = null; render(); } });
   }
 
   /* 開いている間は1分おきに読み直す */
@@ -457,5 +501,5 @@
   window.renderGtdTab = render;
   window.gtdHeadline = function () { return ''; };
   /* 確認用（自動テストから使う） */
-  window.GTD = { state: S, move: move, colOf: colOf, laneOf: laneOf, viewCol: viewCol, aiState: aiState, ai: AI, loadAi: loadAi, aiStale: aiStale };
+  window.GTD = { state: S, move: move, colOf: colOf, laneOf: laneOf, viewCol: viewCol, viewLane: viewLane, checkReqs: checkReqs, aiState: aiState, ai: AI, loadAi: loadAi, aiStale: aiStale };
 })();

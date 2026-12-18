@@ -68,6 +68,7 @@ const BODY_MAX_BLOCKS = 200;
 const PUBLIC_FNS = [
   'getAiNow',
   'answerAi',
+  'requestAi',
   'getWeek', 'getDay', 'getMonth', 'getSchoolWideTimetable', 'getScienceUnits', 'getScienceUnitDetail', 'getScienceLessons', 'setLessonSeqs', 'updateUnitPlan', 'getProjects', 'getProjectBody', 'getProjectDetail', 'updateProject',
   'updateLesson', 'createLesson', 'deleteLesson',
   'getDocs', 'searchDocs', 'updateDoc', 'getDocsHome', 'getDocsByKind', 'getDocBody', 'getJournalMonth',
@@ -125,7 +126,18 @@ export default {
       const ack = body && Array.isArray(body.ack) ? body.ack.map(String) : [];
       let list = await loadAns_(env);
       if (ack.length) {
-        const left = list.filter(function (a) { return ack.indexOf(a.id) < 0; });
+        /* 「おねがい」の結果。届いたものだけ Notion を書き換える（届かなければ何も変えない）。
+           書き換えに失敗したものは残しておき、次に Mac が来たときにもう一度やる */
+        const done = (body && body.done) || {}, stay = [];
+        for (const a of list) {
+          if (!a.task || ack.indexOf(a.id) < 0) continue;
+          const ok = done[a.id] === true;
+          try {
+            if (ok) await createApi(env).takeRequest_(a.task);
+            await addReqResult_(env, { id: a.id, task: a.task, ok: ok, at: Date.now() });
+          } catch (e) { console.error('[takeRequest] ' + String((e && e.message) || e)); stay.push(a.id); }
+        }
+        const left = list.filter(function (a) { return ack.indexOf(a.id) < 0 || stay.indexOf(a.id) >= 0; });
         if (left.length !== list.length) { await env.AINOW.put('answers', JSON.stringify(left)); list = left; }
       }
       return json_({ answers: list }, 200, cors);
@@ -377,7 +389,19 @@ async function loadAns_(env) {
   const lim = Date.now() - 3600000;
   return (Array.isArray(list) ? list : []).filter(function (a) { return a && a.at > lim; });
 }
-const AI_NAMES = ['ブキヤさん', 'ジーティーくん', 'ポストちゃん', 'ラボくん', 'こよみさん', 'スライドくん', 'ミチルベさん', 'たよりくん', 'こころさん', 'こばんくん', 'もぐもぐさん', 'アンテナくん', 'こだまさん'];
+/* 「おねがい」の結果（届いた／届かなかった）。画面が読んで表示を決める。1時間で捨てる */
+async function loadReqResults_(env) {
+  let list = [];
+  try { list = JSON.parse((await env.AINOW.get('reqs')) || '[]'); } catch (e) {}
+  const lim = Date.now() - 3600000;
+  return (Array.isArray(list) ? list : []).filter(function (a) { return a && a.at > lim; });
+}
+async function addReqResult_(env, r) {
+  const list = (await loadReqResults_(env)).filter(function (a) { return a.id !== r.id; });
+  list.push(r);
+  await env.AINOW.put('reqs', JSON.stringify(list.slice(-20)));
+}
+const AI_NAMES = ['ブキヤさん', 'ジーティーくん', 'ポストちゃん', 'ラボくん', 'こよみさん', 'スライドくん', 'ミチルベさん', 'たよりくん', 'こころさん', 'こばんくん', 'もぐもぐさん', 'アンテナくん', 'こだまさん', 'うでまる'];
 function mapTask_(pg) {
   const p = pg.properties || {};
   const d = toJst_(propDateRaw_(p['実施予定日']));
@@ -593,6 +617,14 @@ function createApi(env) {
     return pg;
   }
 
+  /* タスクを1件読む。DB_TASK のページだけ */
+  async function readTask_(id) {
+    const r = await request_('https://api.notion.com/v1/pages/' + id, 'get', null, '2022-06-28');
+    if (!r.ok || !r.json) throw new Error('タスクを読めませんでした (' + r.code + ')');
+    const N = function (x) { return String(x || '').replace(/-/g, '').toLowerCase(); };
+    if (N((r.json.parent || {}).database_id) !== N(NOTION_DS.task.db) || r.json.archived || r.json.in_trash) throw new Error('タスクではないページです');
+    return mapTask_(r.json);
+  }
   async function patchPage_(id, body, failLabel) {
     const r = await request_('https://api.notion.com/v1/pages/' + id, 'patch', body, '2022-06-28');
     if (!r.ok) throw new Error(failLabel + ' (' + r.code + '): ' + String(r.text).slice(0, 300));
@@ -1262,7 +1294,10 @@ function createApi(env) {
       if (!v) return null;
       try {
         const o = JSON.parse(v); o.now = Date.now();
-        o.pend = (await loadAns_(env)).map(function (a) { return { rk: a.rk, qi: a.qi, oi: a.oi }; });   /* 送っている途中の返事 */
+        const q = await loadAns_(env);
+        o.pend = q.filter(function (a) { return !a.task; }).map(function (a) { return { rk: a.rk, qi: a.qi, oi: a.oi }; });   /* 送っている途中の返事 */
+        o.reqs = q.filter(function (a) { return a.task; }).map(function (a) { return { id: a.id, task: a.task }; });   /* 送っている途中の「おねがい」 */
+        o.reqDone = (await loadReqResults_(env)).map(function (a) { return { id: a.id, task: a.task, ok: a.ok }; });
         return o;
       } catch (e) { return null; }
     },
@@ -1286,6 +1321,36 @@ function createApi(env) {
       list.push({ id: crypto.randomUUID(), rk: rk, qi: qi, oi: oi, at: Date.now() });
       await env.AINOW.put('answers', JSON.stringify(list.slice(-20)));
       return { ok: true };
+    },
+
+    /* 「おねがい」（2026-12-18）。FOCUS のタスクを、うでまるに頼む。受けるのはタスクのページIDだけ。
+       名前は Notion から読む。Notion を書き換えるのは、Mac が Orca に届けたあと（takeRequest_） */
+    async requestAi(taskId) {
+      if (!env.AINOW) return { ok: false, msg: 'まだ準備ができていません' };
+      const task = String(assertId_(taskId)).replace(/-/g, '').toLowerCase();
+      let o = null;
+      try { o = JSON.parse(await env.AINOW.get('latest')); } catch (e) {}
+      if (!o || Date.now() - o.at >= 600000) return { ok: false, msg: 'Macからの知らせが止まっているので、今はお願いを送れません' };
+      const t = await readTask_(task);
+      if (t.status === 'Done') return { ok: false, msg: 'このタスクはもう完了しています' };
+      if (t.assignee === 'AI') return { ok: false, msg: 'このタスクはもうAIに任せています' };
+      const list = await loadAns_(env);
+      const old = list.find(function (a) { return a.task === task; });
+      if (old) return { ok: true, dup: true, id: old.id };
+      const id = crypto.randomUUID();
+      list.push({ id: id, task: task, title: String(t.name || '').replace(/\s+/g, ' ').trim().slice(0, 80), at: Date.now() });
+      await env.AINOW.put('answers', JSON.stringify(list.slice(-20)));
+      return { ok: true, id: id };
+    },
+
+    /* Mac が届け終えた「おねがい」を Notion に写す。画面からは呼べない（PUBLIC_FNS に入れない） */
+    async takeRequest_(task) {
+      const t = await readTask_(task);
+      if (t.assignee === 'AI' || t.status === 'Done') return;   /* もう写した・うでまるが担当へ渡したあとは触らない */
+      const patch = { status: 'In Progress', assignee: 'AI', ai: 'うでまる', sessionStart: null }, td = todayJst_();
+      if (t.date !== td) patch.date = td;
+      if (t.startedAt) patch.spentMin = (t.spentMin || 0) + Math.max(0, Math.round((Date.now() - t.startedAt) / 60000));   /* 自分で計っていた時間は残す */
+      await api.updateTask(task, patch);
     },
 
     async checkAccess() {

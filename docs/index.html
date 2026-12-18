@@ -2176,8 +2176,8 @@ dcApplyLook();
   .ck-pend { display: block; margin-top: 10px; border: 0; background: transparent; color: var(--ink-3); font-size: var(--fs-xs); padding: 4px 2px; cursor: pointer; }
 }
 </style>
-<link rel="stylesheet" href="look.css?v=20261218h">
-<link rel="stylesheet" href="gtd.css?v=20261218h">
+<link rel="stylesheet" href="look.css?v=20261218i">
+<link rel="stylesheet" href="gtd.css?v=20261218i">
 </head>
 <body>
 <div id="app">
@@ -2204,10 +2204,10 @@ dcApplyLook();
     </span>
     <div id="side-day" class="side-day" hidden></div>
     <span class="spacer"></span>
-    <!-- うでまるのひとこと（2026-12-18）。確認があるときは押すと開く。なぎらは隣に立つ -->
+    <!-- うでまるのひとこと（2026-12-18）。広い画面では浮いていて、つかんで好きな所へ動かせる。うでまるを押すと、ふきだしを出し入れ -->
     <div id="ude" class="ude">
       <button type="button" id="ude-say" class="ude-say"></button>
-      <span class="ude-who"><img src="chara/udemaru.jpg" alt="うでまる" width="56" height="56"><img class="ude-me" src="chara/nagira-wave.png" alt="なぎら" width="41" height="80"></span>
+      <span class="ude-who" id="ude-who" title="つかんで動かせます。押すと、ふきだしを出し入れします"><img src="chara/udemaru.jpg" alt="うでまる" width="56" height="56" draggable="false"></span>
     </div>
     <button class="dc-set-btn" id="settings-btn" type="button" aria-label="設定（見た目・壁紙・演出）" title="設定（見た目・壁紙・演出）"><span class="set-l">設定</span>
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/></svg>
@@ -2465,8 +2465,8 @@ dcApplyLook();
   </main>
 </div>
 
-<script src="api.js?v=20261218h"></script>
-<script src="gtd.js?v=20261218h"></script>
+<script src="api.js?v=20261218i"></script>
+<script src="gtd.js?v=20261218i"></script>
 <script>
 /* ==========================================================================
    0. 環境判定・検証フラグ
@@ -9242,7 +9242,7 @@ function udeLines() {
   var L = [], n = (typeof checkCount === 'function') ? checkCount() : 0, td = realToday();
   var g = (typeof gtdHeadline === 'function') ? gtdHeadline() : '';
   if (g) L.push({ t: g });
-  if (n) L.push({ t: 'AIからの確認が ' + n + ' 件あるよ', act: 'check', tip: '押すと、AIからの確認を開きます' });
+  if (n) L.push({ t: 'AIからの確認があるよ（' + n + '件）', act: 'check', tip: '押すと、AIからの確認を開きます' });
   var now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
   var rows = (sideDayCache.date === td ? sideDayCache.rows : []).filter(function (r) { return r.time && hmToMin(r.time) > nm; })
     .sort(function (a, b) { return hmToMin(a.time) - hmToMin(b.time); });
@@ -9254,11 +9254,11 @@ function udeLines() {
     GTD.loadAi();
     var its = GTD.aiStale() ? [] : ((GTD.ai.data && GTD.ai.data.items) || []);
     var ask = its.filter(function (a) { return a.state === 'ask'; }).length, stop = its.filter(function (a) { return a.state === 'stop'; }).length;
-    if (ask) L.push({ t: 'AIが返事を待っているよ（' + ask + ' 件）', act: 'gtd', tip: '押すと、GTDを開きます' });
-    if (stop) L.push({ t: '止まっているAIが ' + stop + ' いるよ', act: 'gtd', tip: '押すと、GTDを開きます' });
+    if (ask) L.push({ t: 'AIが返事待ちだよ（' + ask + '件）', act: 'gtd', tip: '押すと、GTDを開きます' });
+    if (stop) L.push({ t: '止まっているAIがいるよ（' + stop + '件）', act: 'gtd', tip: '押すと、GTDを開きます' });
   }
   var left = DUMMY_TASKS.filter(function (t) { return t.date === td && t.status !== 'Done'; }).length;
-  if (left) L.push({ t: '今日のタスクは、あと ' + left + ' 件だよ' });
+  if (left) L.push({ t: '今日のタスクは、あと' + left + '件だよ' });
   else if (!L.length) L.push({ t: '今日のタスクは全部おわり。おつかれさま' });
   return L;
 }
@@ -9268,9 +9268,55 @@ function udeSay() {
   var m = L[udeTurn % L.length];
   udeAct = m.act || null;
   var e = $('#ude-say'); if (e) { e.textContent = m.t; e.disabled = !m.act; e.title = m.tip || ''; }
-  /* なぎらの立ち姿は、知らせ（AIからの確認）があるときだけ出す（2026-12-18） */
-  var u = $('#ude'); if (u) u.classList.toggle('has-note', !!n && !loading);
 }
+
+/* うでまるを浮かせる（2026-12-18）。広い画面では画面の上に浮いていて、つかんで好きな所へ動かせる。
+   置いた場所は端末に覚える。うでまるを押すと、ふきだしを出し入れ。2回続けて押すと元の場所（左下）に戻る */
+(function () {
+  var u = $('#ude'), who = $('#ude-who'), home = u.parentNode, next = u.nextSibling, mq = window.matchMedia('(min-width:1000px)');
+  var pos = null, quiet = false, drag = null;
+  try { pos = JSON.parse(localStorage.getItem('dc.udePos') || 'null'); quiet = localStorage.getItem('dc.udeQuiet') === '1'; } catch (e) {}
+  function put() {
+    u.classList.toggle('quiet', quiet);
+    if (!u.classList.contains('float')) { u.style.left = u.style.top = ''; return; }
+    var w = 56, x = pos ? pos.x : 20, y = pos ? pos.y : window.innerHeight - 56 - 62;
+    x = Math.max(4, Math.min(window.innerWidth - w - 4, x)); y = Math.max(4, Math.min(window.innerHeight - w - 4, y));
+    u.style.left = x + 'px'; u.style.top = y + 'px';
+    u.classList.toggle('to-l', x > window.innerWidth - 240);   /* 右はしでは、ふきだしを左へ伸ばす */
+    u.classList.toggle('to-b', y < 110);                        /* 上はしでは、ふきだしを下に出す */
+  }
+  function place() {
+    if (mq.matches) { if (u.parentNode !== document.body) document.body.appendChild(u); u.classList.add('float'); }
+    else { if (u.parentNode !== home) home.insertBefore(u, next); u.classList.remove('float'); }
+    put();
+  }
+  who.addEventListener('pointerdown', function (e) {
+    if (!u.classList.contains('float') || e.button) return;
+    var r = u.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false };
+    try { who.setPointerCapture(e.pointerId); } catch (e2) {}
+    e.preventDefault();
+  });
+  who.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    if (!drag.moved && Math.abs(e.clientX - drag.x0) + Math.abs(e.clientY - drag.y0) < 5) return;
+    drag.moved = true; u.classList.add('dragging');
+    pos = { x: e.clientX - drag.dx, y: e.clientY - drag.dy }; put();
+  });
+  function end() {
+    if (!drag) return;
+    var moved = drag.moved; drag = null; u.classList.remove('dragging');
+    if (moved) { pos = { x: parseFloat(u.style.left), y: parseFloat(u.style.top) }; try { localStorage.setItem('dc.udePos', JSON.stringify(pos)); } catch (e) {} }
+    else { quiet = !quiet; try { localStorage.setItem('dc.udeQuiet', quiet ? '1' : '0'); } catch (e) {} put(); }
+  }
+  who.addEventListener('pointerup', end);
+  who.addEventListener('pointercancel', function () { drag = null; u.classList.remove('dragging'); });
+  who.addEventListener('dblclick', function () { pos = null; quiet = false; try { localStorage.removeItem('dc.udePos'); localStorage.setItem('dc.udeQuiet', '0'); } catch (e) {} put(); });
+  if (mq.addEventListener) mq.addEventListener('change', place); else mq.addListener(place);
+  window.addEventListener('resize', put);
+  place();
+  window.udeFloat = { put: put, set: function (p) { pos = p; put(); } };
+})();
 setInterval(function () { if (!document.hidden) { udeTurn++; udeSay(); } }, 10000);
 
 /* 左のメニューの「今日の予定」（2026-12-18）。どのタブにいても、次が何時間目の何かが分かるように。

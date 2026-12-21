@@ -34,7 +34,7 @@
     today: svg('<circle cx="8" cy="8" r="3" fill="#fff"/><path d="M8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>')
   };
 
-  var S = { filter: 'すべて', sel: null, view: 'ALL', cur: 'TODAY', menu: null, pick: null, only: false, more: {} };
+  var S = { filter: 'すべて', sel: null, view: 'ALL', cur: 'TODAY', menu: null, pick: null, only: false, more: {}, cal: null };
   try { S.only = localStorage.getItem('dc.gtdOnly') === '1'; } catch (e) {}
   /* 多い列は先頭だけ出して、残りは押すと開く（下の AUTOPILOT の段が見えるように）。DONE はふだんたたんでおく */
   var CAP = { INBOX: 5, WAITING: 5, DONE: 0 };
@@ -268,6 +268,43 @@
       else fail(r && r.msg);
     }).withFailureHandler(function () { fail(); }).requestAi(t.id);
   }
+  /* 日付を別の日へ飛ばす小さなカレンダー（月曜始まり）。変えるのは実施予定日だけ（期限は触らない） */
+  var CALICON = svg('<rect x="2.5" y="3.5" width="11" height="10" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.5 6.8h11M5.6 2v3M10.4 2v3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>');
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function iso(y, m, d) { return y + '-' + pad2(m + 1) + '-' + pad2(d); }
+  function calHtml() {
+    var c = S.cal, t = c && byId(c.id); if (!t) return '';
+    var first = new Date(Date.UTC(c.y, c.m, 1)), lead = (first.getUTCDay() + 6) % 7, days = new Date(Date.UTC(c.y, c.m + 1, 0)).getUTCDate();
+    var rows = Math.ceil((lead + days) / 7), td = today(), h = '';
+    ['月', '火', '水', '木', '金', '土', '日'].forEach(function (w, i) { h += '<i class="w' + (i === 5 ? ' sa' : i === 6 ? ' su' : '') + '">' + w + '</i>'; });
+    for (var i = 0; i < rows * 7; i++) {
+      var d = new Date(Date.UTC(c.y, c.m, 1 - lead + i)), v = iso(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()), col = i % 7;
+      h += '<button type="button" data-calpick="' + v + '" class="' + (d.getUTCMonth() !== c.m ? 'o ' : '') + (col === 5 ? 'sa ' : col === 6 ? 'su ' : '') + (v === td ? 'td ' : '') + (v === t.date ? 'on' : '') + '">' + d.getUTCDate() + '</button>';
+    }
+    return '<div class="veil clear"></div><div class="calpop" role="dialog" aria-label="日付を選ぶ" style="left:' + c.x + 'px;top:' + c.y2 + 'px">' +
+      '<div class="ch"><button type="button" data-calnav="-1" aria-label="前の月">‹</button><b>' + c.y + '年' + (c.m + 1) + '月</b><button type="button" data-calnav="1" aria-label="次の月">›</button></div>' +
+      '<div class="cn">' + E(t.name) + '</div><div class="cg">' + h + '</div>' +
+      '<div class="cf"><button type="button" data-caltoday="1">今日</button><button type="button" data-calclose="1">やめる</button></div></div>';
+  }
+  function openCal(id, btn) {
+    var t = byId(id); if (!t) return;
+    var base = t.date || today(), r = btn.getBoundingClientRect(), W = 240, H = 290;
+    S.menu = null;
+    S.cal = { id: id, y: +base.slice(0, 4), m: +base.slice(5, 7) - 1,
+              x: Math.max(8, Math.min(r.right - W, window.innerWidth - W - 8)), y2: Math.max(8, Math.min(r.bottom + 4, window.innerHeight - H - 8)) };
+    render();
+  }
+  function setDate(id, v) {
+    var t = byId(id); S.cal = null;
+    if (!t) { render(); return; }
+    if (t.date === v) { render(); return; }
+    var snap = taskSnap(t);
+    t.date = v; t.period = null; t.time = null;
+    syncWeekTask(t);
+    Store.updateTask(t.id, { date: v });
+    render();
+    showToast('「' + t.name + '」を ' + md(v) + ' にしました', function () { restoreTask(t, snap); });
+  }
   function card(t) {
     var c = viewCol(t), id = pid(t), pn = pname(id);
     var memo = String(t.naiyo || '').split('\n')[0];
@@ -282,7 +319,7 @@
     return '<div class="k ' + (as === 'ask' ? 'ask ' : '') + (as === 'stop' ? 'stop' : '') + '" data-id="' + E(t.id) + '" draggable="true">' +
       '<div class="r"><button class="nm">' + E(t.name) + '</button>' + (a ? botFace(a.bot, a) : (asking(t) ? avatar({ ai: NAME.udemaru }) : (laneOf(t) === 'auto' ? avatar(t) : ''))) + '</div>' + note +
       '<div class="m">' + (pn ? '<span class="tag ' + pcolor(id) + '">' + E(pn) + '</span>' : '') + cal + st + (a ? days(a) : '') +
-      '<span class="rt">' + (S.req === t.id ? '' : acts(t, c)) + (asking(t) ? '' : '<button class="mv" aria-label="ほかの列へ移す" title="ほかの列へ移す">⋯</button>') + '</span></div>' + (S.req === t.id ? acts(t, c) : '') +
+      '<span class="rt">' + (S.req === t.id ? '' : acts(t, c)) + (asking(t) || t.status === 'Done' ? '' : '<button type="button" class="mv cl" data-cal="1" aria-label="日付を変える" title="日付を変える">' + CALICON + '</button>') + (asking(t) ? '' : '<button class="mv" aria-label="ほかの列へ移す" title="ほかの列へ移す">⋯</button>') + '</span></div>' + (S.req === t.id ? acts(t, c) : '') +
       (S.menu === t.id ? moves(t) : '') + '</div>';
   }
 
@@ -376,7 +413,7 @@
     var main = R.querySelector('.gmain');
     if (!main) { R.innerHTML = '<div class="gmain"></div><div class="layer"></div>'; main = R.querySelector('.gmain'); }
     /* AUTOPILOT へ移すときは、どのAIかを選ぶ。担当が替わるだけで、AIへの依頼は出ない */
-    R.querySelector('.layer').innerHTML = S.pick && byId(S.pick.id) ? '<div class="veil"></div><div class="dlg" role="dialog" aria-label="どのAIに任せるか"><button class="close">やめる</button><h5>どのAIに任せますか</h5>' +
+    R.querySelector('.layer').innerHTML = S.cal ? calHtml() : S.pick && byId(S.pick.id) ? '<div class="veil"></div><div class="dlg" role="dialog" aria-label="どのAIに任せるか"><button class="close">やめる</button><h5>どのAIに任せますか</h5>' +
       '<div>担当が替わるだけで、AIへの依頼は出ません。</div><div class="pick">' + Object.keys(NAME).filter(function (w) { return w !== 'udemaru'; }).map(function (w) {
         return '<button data-ai="' + w + '">' + (NOIMG[w] ? '<span class="noimg">' + NAME[w].charAt(0) + '</span>' : '<img src="chara/' + w + '.jpg" alt="">') + NAME[w] + '</button>';
       }).join('') + '</div></div>' : '';
@@ -453,6 +490,12 @@
       var x, k;
       if ((x = c('[data-tip]')) && !c('.k .nm')) { tip(x); return; }
       tip(null);
+      if ((x = c('[data-cal]'))) { if (S.cal) { S.cal = null; render(); } else openCal(x.closest('.k').dataset.id, x); return; }
+      if ((x = c('[data-calnav]'))) { var nm = S.cal.m + (+x.dataset.calnav); S.cal.y += Math.floor(nm / 12); S.cal.m = ((nm % 12) + 12) % 12; render(); return; }
+      if ((x = c('[data-calpick]'))) { setDate(S.cal.id, x.dataset.calpick); return; }
+      if (c('[data-caltoday]')) { setDate(S.cal.id, today()); return; }
+      if (c('.calpop')) return;
+      if (S.cal && c('.veil,[data-calclose]')) { S.cal = null; render(); return; }
       if (c('.veil,.close')) { S.pick = null; render(); return; }
       if ((x = c('[data-ai]'))) { var p = S.pick; move(p.id, p.col, 'auto', x.dataset.ai); return; }
       if (c('.dlg')) return;
@@ -492,7 +535,7 @@
       e.preventDefault(); k.classList.remove('over');
       if (byId(drag)) move(drag, k.dataset.col, k.dataset.lane);
     });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (S.menu || S.pick || S.pend || S.req) && state.mode === 'gtd') { S.menu = S.pick = S.pend = S.req = null; render(); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (S.menu || S.pick || S.pend || S.req || S.cal) && state.mode === 'gtd') { S.menu = S.pick = S.pend = S.req = S.cal = null; render(); } });
   }
 
   /* 開いている間は1分おきに読み直す */

@@ -9607,12 +9607,14 @@ function quietBusy() {
   var a = document.activeElement;
   if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return true;
   if ($all('.quickadd input').some(function (i) { return i.value; })) return true;   /* 入力途中のタスク名を消さない */
+  var g = state.mode === 'gtd' && window.GTD && window.GTD.state;   /* GTD でカレンダー・メニュー・確認を開いている間は描き直さない */
+  if (g && (g.cal || g.menu || g.pick || g.req || g.pend)) return true;
   return false;
 }
 function silentReloadWeek() {
   if (document.visibilityState !== 'visible' || !state.weekStart || state.loading || state.error || state.refreshing) return;
-  if (state.mode !== 'week' && state.mode !== 'today') return;
-  if (Date.now() - lastLoadAt < SILENT_RELOAD_MS - 5000 || quietBusy()) return;
+  if (state.mode !== 'week' && state.mode !== 'today' && state.mode !== 'gtd') return;   /* GTD でも読み直す（2026-12-21 反映が遅いとの指摘） */
+  if (Date.now() - lastLoadAt < (state.mode === 'gtd' ? 25000 : SILENT_RELOAD_MS - 5000) || quietBusy()) return;
   var ws = state.weekStart, ep = writeEpoch;
   lastLoadAt = Date.now();                     /* 応答待ちの間に二重に走らないように先に進める */
   Store.flush(function () {
@@ -9632,7 +9634,7 @@ function silentReloadWeek() {
     }, function () { /* 失敗は黙って次の回に */ });
   });
 }
-setInterval(silentReloadWeek, 15000);          /* 15秒ごとに見て、前回の読み込みから1分たっていれば読む */
+setInterval(silentReloadWeek, 15000);          /* 15秒ごとに見て、前回の読み込みから1分（GTD は25秒）たっていれば読む */
 /* 画面幅が変わるとカードの折り返しが変わり、時間の高さがずれるので Day は描き直す */
 var resizeTimer = null;
 window.addEventListener('resize', function () {

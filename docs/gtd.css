@@ -177,3 +177,5 @@
 #gtd-root .mv{font-size:13px;line-height:1;padding:1px 7px}
 #gtd-root .k .rt{display:inline-flex;align-items:center;margin-left:auto;flex:none}
 #gtd-root .k .rt .acts,#gtd-root .k .rt>.mv:first-child{margin-left:0}
+#gtd-root .k .go.fin{border-color:#a9d3b5;background:#f1faf3;color:#1f7a3a;font-size:12px;font-weight:700}
+#gtd-root .k .go.fin:hover{background:#d4f0dc;border-color:#6fbd88}

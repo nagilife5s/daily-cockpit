@@ -217,9 +217,11 @@
   }
   /* FOCUS のカードの2つのスタート（2026-12-18）。▶＝自分で手を動かす、うでまるの顔＝うでまるに頼む */
   function acts(t, c) {
-    if (viewLane(t) !== 'focus' || ['INBOX', 'TODAY', 'DOING'].indexOf(c) < 0) return '';
+    if (viewLane(t) !== 'focus' || ['INBOX', 'TODAY', 'DOING', 'REVIEW', 'WAITING'].indexOf(c) < 0) return '';
+    var fin = '<button type="button" class="go fin" data-fin="1" title="完了にする" aria-label="完了にする">✓</button>';
+    if (['INBOX', 'TODAY', 'DOING'].indexOf(c) < 0) return '<div class="acts">' + fin + '</div>';
     if (S.req === t.id) return '<div class="reqcf"><span><img src="chara/udemaru.jpg" alt="">うでまるにお願いする？</span><button type="button" data-reqsend="1">お願いする</button><button type="button" data-reqcancel="1">やめる</button></div>';
-    return '<div class="acts">' + (c !== 'DOING' ? '<button type="button" class="go" data-start="1" title="自分で始める（時間を計りはじめます）" aria-label="自分で始める">▶</button>' : '') +
+    return '<div class="acts">' + fin + (c !== 'DOING' ? '<button type="button" class="go" data-start="1" title="自分で始める（時間を計りはじめます）" aria-label="自分で始める">▶</button>' : '') +
       (aiFor(t) ? '' : '<button type="button" class="go ude" data-req="1" title="うでまるにお願いする" aria-label="うでまるにお願いする"><img src="chara/udemaru.jpg" alt=""></button>') + '</div>';
   }
   /* うでまるへの「おねがい」。押したらすぐ AUTOPILOT の DOING に見せ、Mac が Orca に届けたら Notion も変わる。
@@ -458,6 +460,7 @@
       if ((x = c('[data-golane]'))) { k = x.closest('.k'); move(k.dataset.id, null, x.dataset.golane); return; }
       if ((x = c('[data-to]'))) { k = x.closest('.k'); move(k.dataset.id, x.dataset.to); return; }
       if ((x = c('.mv'))) { var mid = x.closest('.k').dataset.id; S.menu = S.menu === mid ? null : mid; render(); return; }
+      if (c('[data-fin]')) { move(c('.k').dataset.id, 'DONE'); return; }
       if (c('[data-start]')) { move(c('.k').dataset.id, 'DOING'); return; }
       if (c('[data-req]')) { S.req = c('.k').dataset.id; S.menu = null; render(); return; }
       if (c('[data-reqcancel]')) { S.req = null; render(); return; }

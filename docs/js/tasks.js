@@ -82,18 +82,38 @@ function setTaskDate(t, d, soon, onFail) {
   else patch.keepTime = true;
   shiftTaskDay(t, d);
   syncWeekTask(t);
+  saveDates(t, patch, snap, onFail);
+  if (soon) rerenderTasksSoon(); else rerenderTasks();
+  showToast('「' + t.name + '」を' + (d ? mdw(d) + (t.dateEnd ? '〜' + md(t.dateEnd) : '') : '日付なし') + 'に移しました' + ((snap.period || snap.time) && !t.time && !t.period ? '（コマは外れました）' : ''),
+            function () { restoreTask(t, snap); });
+}
+/* 日付の保存。失敗したら、画面を前の日付に戻して知らせ、読み直す */
+function saveDates(t, patch, snap, onFail) {
   Store.updateTask(t.id, patch, null, function (err) {
     var cur = liveTask(t);
-    if (cur.date === d) { cur.date = snap.date; cur.dateEnd = snap.dateEnd; cur.time = snap.time; cur.period = snap.period; syncWeekTask(cur); }
+    if (cur.date === patch.date) { cur.date = snap.date; cur.dateEnd = snap.dateEnd; cur.time = snap.time; cur.period = snap.period; syncWeekTask(cur); }
     hideToast();
     rerenderTasks();
     if (onFail) onFail(snap);
     onSaveFail(err);
     reloadWeek();
   });
-  if (soon) rerenderTasksSoon(); else rerenderTasks();
-  showToast('「' + t.name + '」を' + (d ? mdw(d) + (t.dateEnd ? '〜' + md(t.dateEnd) : '') : '日付なし') + 'に移しました' + ((snap.period || snap.time) && !t.time && !t.period ? '（コマは外れました）' : ''),
-            function () { restoreTask(t, snap); });
+}
+/* 期間の長さを変える（タイムラインの棒の端）。予定日と最後の日を指定どおりにする。時刻は残る */
+function setTaskRange(t, start, end) {
+  t = liveTask(t);
+  var snap = taskSnap(t);
+  var put = function (s, e) {
+    t = liveTask(t);
+    var before = taskSnap(t);
+    t.date = s; t.dateEnd = e && e > s ? e : null;
+    syncWeekTask(t);
+    saveDates(t, { date: s, dateEnd: t.dateEnd, resize: true }, before);
+    rerenderTasks();
+  };
+  put(start, end);
+  showToast('「' + t.name + '」を' + md(t.date) + (t.dateEnd ? '〜' + md(t.dateEnd) : ' の1日') + 'にしました',
+            function () { put(snap.date, snap.dateEnd); });
 }
 /* 画面の行が掴んでいる task は、週の読み直しで古いオブジェクトになっていることがある（2026-12-08。
    古い方を書き換えても描き直しの元 DUMMY_TASKS は変わらず、行が消えない）。操作の入口で、今の同じ id のものに差し替える */

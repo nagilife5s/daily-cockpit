@@ -1,5 +1,5 @@
 /* ==== プロジェクトのタイムライン（2026-12-23） ====
-   GTD › Projects の中で、今までのカード一覧と切り替える。書き込むのは、タスクの小窓の「実施予定日」だけ（setTaskDate）。
+   GTD › Projects の中で、今までのカード一覧と切り替える。書き込むのは「実施予定日」だけ（右のパネルと、棒を動かす操作。setTaskDate / setTaskRange）。
    Notion から足して読むのは、見えている月の予定（月タブと同じ getMonth。state.months を共用）だけ。
    日の計算は js/caldays.js（日本時間）。 */
 var Gantt = (function () {
@@ -15,6 +15,10 @@ var Gantt = (function () {
     .split(' ').forEach(function (d) { HOLIDAYS[d] = '祝日'; });
   var BREAKS = [['2026-12-26', '2027-01-08']];
   var CLOSED = [['2026-12-29', '2027-01-03']];
+
+  /* 棒を動かす操作は、実機で確かめるまで見本データの画面（?mock=1）だけ。本物でも使うときは true にする */
+  var DRAG_ON_REAL = false;
+  var canDrag = function () { return DRAG_ON_REAL || !IS_GAS; };
 
   var S = { weeks: 0, offset: 0, flag: null, open: {}, fold: { stuck: true }, mopen: {}, tray: false, sheet: null, mtab: 'day', mday: null };
   var box = null;                   /* 描く場所（#project-root の中） */
@@ -283,8 +287,11 @@ var Gantt = (function () {
       var label = t.name + ' ' + rangeText(t.s, t.e) + (t.due != null ? ' 期限' + md(t.due) : '') + (t.done ? ' 完了' : carried(t) ? ' 持ち越し' : '');
       var cls = 'g-bar2' + kindCls(t) + (t.done ? ' done' : carried(t) ? ' carried' : ds === 'late' ? ' late' : '') + (t.doing && !t.done ? ' doing' : '') + (compact ? ' mini' : '');
       if (inView(t.s, t.e)) {
-        out.push(h('button', { class: cls, style: pos(t.s, t.e), title: label, 'aria-label': label, 'data-task': t.id,
-          onclick: function (e) { e.stopPropagation(); openSheet({ type: 'task', id: t.id }); } }, [t.done ? svg(I.check) : null, gaps(t)]));
+        /* 動かせるのは、開いた行の終わっていない1件の棒だけ（閉じた行は棒が重なり名前も出ないので、取り違える） */
+        var move = !compact && !t.done && canDrag(), size = move && t.e > t.s;
+        out.push(h('button', { class: cls + (move ? ' drag' : ''), style: pos(t.s, t.e), title: label, 'aria-label': label, 'data-task': t.id,
+          onclick: function (e) { e.stopPropagation(); openSheet({ type: 'task', id: t.id }); } }, [t.done ? svg(I.check) : null, gaps(t),
+          size && t.s >= M.from ? h('span', { class: 'g-hd l' }) : null, size && t.e <= M.from + M.N - 1 ? h('span', { class: 'g-hd r' }) : null]));
       } else if (!compact) {
         var before = t.e < M.from, style = null;
         /* 期間の外の日付の文字は、同じはしにある期限の旗をよける */
@@ -613,7 +620,95 @@ var Gantt = (function () {
   });
 
   /* ---------- 描く ---------- */
+  /* ---------- 棒を動かす（3段目） ----------
+     マウスは横に5px動かすと始まる。指とペンは長押し（0.45秒）してから。動かす前に指がずれたら画面の送り。
+     行き先の日付を出し、離したら保存する。枠の外で離す・Esc・途中の取り消しでは何も保存しない */
+  var drag = null, noClickUntil = 0;
+  var span = function (s, e) { return s === e ? mdw(s) : mdw(s) + '〜' + mdw(e) + '（' + (e - s + 1) + '日）'; };
+  function tip(x, y) {
+    var el = drag.tip || (drag.tip = document.body.appendChild(h('div', { class: 'g-dragtip', role: 'status' })));
+    el.textContent = drag.out ? 'ここで離すと、動かしません'
+      : (drag.mode === 'start' ? '始まり ' : drag.mode === 'end' ? '終わり ' : '→ ') + span(drag.ns, drag.ne);
+    el.style.left = Math.max(6, Math.min(innerWidth - el.offsetWidth - 6, x - el.offsetWidth / 2)) + 'px';
+    el.style.top = Math.max(6, y - (drag.touch ? 76 : 44)) + 'px';
+  }
+  function liftDrag() {
+    if (!drag || drag.on || !drag.bar.isConnected) return;
+    drag.on = true;
+    drag.bar.classList.add('dragging');
+    document.body.classList.add('g-dragging');
+    tip(drag.x, drag.y);
+  }
+  /* 見た目を元に戻す。指やボタンが離れるまで drag は残す（離したときに右のパネルが開かないように） */
+  function cancelDrag() {
+    if (!drag) return;
+    clearTimeout(drag.timer);
+    if (drag.on) {
+      drag.bar.style.cssText = drag.css;
+      drag.bar.classList.remove('dragging');
+      document.body.classList.remove('g-dragging');
+      if (drag.tip) drag.tip.remove();
+      drag.cancelled = true;
+    } else drag = null;
+  }
+  function endDrag() { cancelDrag(); drag = null; }
+  document.addEventListener('pointerdown', function (e) {
+    if (drag) { endDrag(); return; }                 /* 2本目の指は取り消し */
+    var bar = e.target.closest && e.target.closest('.g-bar2.drag');
+    if (!bar || e.button > 0) return;
+    var t = M.T[bar.dataset.task];
+    if (!t) return;
+    var r = bar.getBoundingClientRect(), touch = e.pointerType !== 'mouse', mode = 'move';
+    var edge = Math.min(touch ? 22 : 8, r.width * 0.3);
+    if (bar.querySelector('.g-hd.l') && e.clientX - r.left <= edge) mode = 'start';
+    else if (bar.querySelector('.g-hd.r') && r.right - e.clientX <= edge) mode = 'end';
+    drag = { bar: bar, css: bar.style.cssText, id: t.id, s: t.s, e: t.e, ns: t.s, ne: t.e, mode: mode, pid: e.pointerId,
+      x: e.clientX, y: e.clientY, touch: touch, on: false, moved: false, out: false, colW: bar.parentNode.getBoundingClientRect().width / M.N };
+    if (touch) drag.timer = setTimeout(liftDrag, 450);
+    else try { bar.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.pid || drag.cancelled) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.on) {
+      if (drag.touch) { if (Math.abs(dx) > 8 || Math.abs(dy) > 8) endDrag(); return; }
+      if (Math.abs(dx) <= 5) return;
+      liftDrag();
+      if (!drag.on) return;
+    }
+    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) drag.moved = true;
+    var tr = drag.bar.parentNode.getBoundingClientRect(), gr = drag.bar.closest('.g-grid').getBoundingClientRect();
+    drag.out = e.clientX < tr.left || e.clientX > tr.right || e.clientY < Math.max(0, gr.top) || e.clientY > Math.min(innerHeight, gr.bottom);
+    var d = drag.out ? 0 : Math.round(dx / drag.colW);
+    drag.ns = drag.mode === 'end' ? drag.s : drag.mode === 'start' ? Math.min(drag.s + d, drag.e) : drag.s + d;
+    drag.ne = drag.mode === 'start' ? drag.e : drag.mode === 'end' ? Math.max(drag.e + d, drag.s) : drag.e + d;
+    drag.bar.style.cssText = pos(drag.ns, drag.ne);
+    tip(e.clientX, e.clientY);
+  });
+  document.addEventListener('pointerup', function (e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    var g = drag, cancelled = !!g.cancelled;         /* 後片付けの前に、途中で取り消されたかを覚える */
+    endDrag();
+    if (!g.on) return;
+    if (!g.moved && !cancelled) return;              /* 長く押しただけなら、今までどおりパネルが開く */
+    noClickUntil = Date.now() + 400;
+    if (cancelled || g.out || (g.ns === g.s && g.ne === g.e)) return;
+    var t = DUMMY_TASKS.find(function (x) { return x.id === g.id; });
+    if (!t) return;
+    if (g.mode === 'move') setTaskDate(t, iso(g.ns));
+    else setTaskRange(t, iso(g.ns), iso(g.ne));
+  });
+  document.addEventListener('pointercancel', function (e) { if (drag && e.pointerId === drag.pid) endDrag(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && drag && drag.on) { e.stopPropagation(); cancelDrag(); } }, true);
+  document.addEventListener('click', function (e) { if (Date.now() < noClickUntil && e.target.closest && e.target.closest('.g-grid')) { e.stopPropagation(); e.preventDefault(); } }, true);
+  /* 持ち上げた後は、指を動かしても画面を送らない（iPad は、この形でないと止まらない） */
+  document.addEventListener('touchmove', function (e) { if (drag && drag.on && !drag.cancelled) e.preventDefault(); }, { passive: false });
+  document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('.g-bar2.drag')) e.preventDefault(); });
+  addEventListener('blur', cancelDrag);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState !== 'visible') endDrag(); });
+
   function draw() {
+    if (drag) cancelDrag();                          /* 描き直すと棒が入れ替わるので、途中の操作はやめる */
     var width = box.clientWidth || innerWidth;
     var weeks = S.weeks || (innerWidth >= 1100 ? 4 : 2);
     if (weeks === 8 && innerWidth < 1000) weeks = 4;

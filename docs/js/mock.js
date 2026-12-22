@@ -204,9 +204,13 @@ var DUMMY_TASKS = [
      ※「中断」status と累積実績は【モック先行】。良ければ Notion 側の
        DB_TASK に status「中断」＋ number「累積実績(分)」を追加する */
   { id:'tk-01', name:'実験プリント印刷',            status:'In Progress', date:'2026-09-01', period:3,    deadline:'2026-09-02', kind:'▶次に取るべき行動リスト', mikomi:20, spentMin:0, startedAt: Date.now() - 8 * 60000 },
-  { id:'tk-02', name:'職場体験のデータを揃える',    status:'Not Started', date:'2026-08-31', period:null, deadline:null,         kind:'▶次に取るべき行動リスト', mikomi:45, projectIds:['pj-01'] },
+  { id:'tk-02', name:'職場体験のデータを揃える',    status:'Not Started', date:'2026-08-31', period:null, deadline:null,         kind:'▶次に取るべき行動リスト', mikomi:45, projectIds:['pj-01'], dateEnd:'2026-09-03' },
   { id:'tk-03', name:'給食の入力',                  status:'Not Started', date:'2026-08-31', period:null, deadline:null,         kind:'▶次に取るべき行動リスト', mikomi:5 },
   { id:'tk-04', name:'成績データ入力',              status:'Done',        date:'2026-08-31', period:null, deadline:null,         kind:'▶次に取るべき行動リスト', mikomi:30, spentMin:25, projectIds:['pj-01'] },
+  /* 期間のあるタスク（タイムラインの棒を動かす試し用） */
+  { id:'tk-r1', name:'体験先への依頼状を送る',      status:'Not Started', date:'2026-09-02', dateEnd:'2026-09-08', period:null, deadline:'2026-09-11', kind:'▶次に取るべき行動リスト', mikomi:null, projectIds:['pj-01'] },
+  { id:'tk-r2', name:'卒アルの原稿を校正する',      status:'Not Started', date:'2026-09-07', dateEnd:'2026-09-11', period:null, deadline:null,         kind:'▶次に取るべき行動リスト', mikomi:null, projectIds:['pj-05'] },
+  { id:'tk-r3', name:'引っ越し業者を決める',        status:'Not Started', date:'2026-09-05', period:null, deadline:'2026-09-09', kind:'▶次に取るべき行動リスト', mikomi:null, projectIds:['pj-04'] },
   /* 積み残し（実施予定日が過去・未完了 → adjust-today 対象）。tk-05 は中断中 */
   { id:'tk-05', name:'理科室の片付けをする',        status:'中断',        date:'2026-08-29', period:null, deadline:null,         kind:'▶次に取るべき行動リスト', mikomi:360, spentMin:90, projectIds:['pj-02'] },
   { id:'tk-06', name:'職員会議の書類を取り込む',    status:'Not Started', date:'2026-08-28', period:null, deadline:'2026-08-27', kind:'▶次に取るべき行動リスト', mikomi:15 },

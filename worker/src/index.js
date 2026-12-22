@@ -513,6 +513,30 @@ function taskDate_(cur, value, keepTime, dateEnd) {
   return { date: out };
 }
 
+/* タイムラインで棒の端を動かしたとき（2026-12-23）。予定日と最後の日を指定どおりに書く。時刻はそれぞれ残す。
+   last が予定日と同じ日（か空）なら1日だけのタスクになる。変わらなければ null */
+function taskRange_(cur, value, last) {
+  const to = toJst_(value);
+  if (!to) throw new Error('日付の形が違います: ' + value);
+  const end = String(last || to.date);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || end < to.date) throw new Error('終了日の形が違います: ' + last);
+  const from = cur && cur.start ? toJst_(cur.start) : null;
+  const old = cur && cur.end ? toJst_(cur.end) : null;
+  const time = from && from.time;
+  const out = { start: time ? jstIso_(to.date, time) : to.date };
+  if (!time) { if (end > to.date) out.end = end; }
+  else {
+    const endTime = old && old.time ? old.time : time;
+    const minutes = hm => +hm.split(':')[0] * 60 + +hm.split(':')[1];
+    /* 0時ちょうどに終わる物は、次の日の0時と書く（その前の日が最後の日） */
+    if (endTime === '0:00') { if (end > to.date || (old && old.time === '0:00')) out.end = jstIso_(addDays_(end, 1), endTime); }
+    else if (end > to.date || (old && minutes(endTime) > minutes(time))) out.end = jstIso_(end, endTime);
+  }
+  const at = v => { const j = v ? toJst_(v) : null; return j ? j.date + ' ' + j.time : ''; };
+  if (from && at(out.start) === at(cur.start) && at(out.end) === at(cur.end)) return null;
+  return { date: out };
+}
+
 /* 期間の最後の日（その日を含む）。日本時間の0時ちょうどに終わる物は前の日まで */
 function endDay_(prop, start) {
   const raw = prop && prop.date && prop.date.end;
@@ -1359,7 +1383,8 @@ function createApi(env) {
         if (!patch.date) props['実施予定日'] = { date: null };
         else {
           dated = await fetchPageOf_(taskId, 'task', 'DB_TASK のページ');
-          const w = taskDate_(((dated.properties || {})['実施予定日'] || {}).date, patch.date, patch.keepTime, patch.dateEnd);
+          const cur = ((dated.properties || {})['実施予定日'] || {}).date;
+          const w = patch.resize ? taskRange_(cur, patch.date, patch.dateEnd) : taskDate_(cur, patch.date, patch.keepTime, patch.dateEnd);
           if (w) props['実施予定日'] = w;
         }
       }

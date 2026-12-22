@@ -263,3 +263,12 @@
 .g-saveerr{margin:0;border:2px solid var(--red);border-radius:8px;padding:6px 8px;font-size:12.5px;font-weight:700}
 .toast{z-index:130}
 @media (max-width:700px){.g-calp .cg button{height:44px}}
+
+/* 棒を動かす（3段目。2026-12-23） */
+.g-root .g-bar2.drag{cursor:grab}
+.g-root .g-bar2.dragging{cursor:grabbing;z-index:5;box-shadow:0 4px 12px rgba(0,0,0,.35);height:26px}
+.g-hd{position:absolute;top:0;bottom:0;width:8px;max-width:30%;cursor:ew-resize}
+.g-hd.l{left:-2px}.g-hd.r{right:-2px}
+.g-root .g-bar2.dragging .g-hd{background:color-mix(in srgb,var(--c) 55%,transparent)}
+.g-dragtip{position:fixed;z-index:140;pointer-events:none;background:#14202e;color:#fff;border-radius:8px;padding:6px 10px;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+body.g-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}

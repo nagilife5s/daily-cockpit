@@ -1,5 +1,5 @@
-/* ==== プロジェクトのタイムライン（1段目＝見るだけ。2026-12-23） ====
-   GTD › Projects の中で、今までのカード一覧と切り替える。ここからは何も書き込まない。
+/* ==== プロジェクトのタイムライン（2026-12-23） ====
+   GTD › Projects の中で、今までのカード一覧と切り替える。書き込むのは、タスクの小窓の「実施予定日」だけ（setTaskDate）。
    Notion から足して読むのは、見えている月の予定（月タブと同じ getMonth。state.months を共用）だけ。
    日の計算は js/caldays.js（日本時間）。 */
 var Gantt = (function () {
@@ -503,9 +503,42 @@ var Gantt = (function () {
   }
 
   /* ---------- 小窓（読むだけ。直すときはプロジェクトの画面か Board で） ---------- */
-  function openSheet(s) { S.from = document.activeElement; S.sheet = s; drawSheet(); }
+  function openSheet(s) { S.from = document.activeElement; S.sheet = s; S.saveError = null; drawSheet(); }
   function close() { if (!S.sheet && !document.querySelector('.g-shade')) return; S.sheet = null; drawSheet(); }
   function openProject(id) { S.sheet = null; drawSheet(); state.projectId = id; window.scrollTo(0, 0); withTransition(renderProjectTab); }
+  /* 予定日を変える。終了日と時刻は setTaskDate と保存側が保つ。期限は触らない */
+  function moveTask(id, n) {
+    var t = DUMMY_TASKS.find(function (x) { return x.id === id; });
+    if (!t || t.date === iso(n)) return;
+    S.saveError = null;
+    setTaskDate(t, iso(n), false, function (snap) {
+      S.saveError = { id: id, text: '保存できませんでした。予定日は ' + (snap.date ? mdw(D.parse(snap.date)) : 'なし') + ' のままです。' };
+      redraw();
+    });
+  }
+  /* 月のカレンダー（月曜始まり）。下の線は、その日に自分のタスクがあるか。太い線ははみ出し */
+  function calendar(t) {
+    var base = S.sheet.month != null ? S.sheet.month : (t.s != null ? t.s : M.today);
+    var d = date(base), y = d.getUTCFullYear(), m = d.getUTCMonth();
+    var first = Date.UTC(y, m, 1) / 864e5, last = Date.UTC(y, m + 1, 0) / 864e5;
+    var go = function (k) { S.sheet.month = Date.UTC(y, m + k, 1) / 864e5; drawSheet(); };
+    var cells = ['月', '火', '水', '木', '金', '土', '日'].map(function (w, k) { return h('i', { class: k === 5 ? 'sat' : k === 6 ? 'sun' : '' }, w); });
+    for (var n = monday(first); n <= monday(last) + 6; n++) (function (n) {
+      var l = load(n);
+      cells.push(h('button', { class: dcls(n) + (date(n).getUTCMonth() !== m ? ' o' : '') + (t.s != null && n >= t.s && n <= t.e ? ' on' : '') + (t.due === n ? ' due' : ''),
+        'data-cal': iso(n), 'aria-label': mdw(n) + (M.cal.holiday(n) ? ' 祝日' : '') + ' にする' + (l.over ? '（はみ出し' + l.over + '）' : ''), onclick: function () { moveTask(t.id, n); } },
+      [String(date(n).getUTCDate()), h('u', { class: l.over ? 'over' : l.count ? '' : 'none' })]));
+    })(n);
+    return h('div', { class: 'g-calp' }, [
+      h('div', { class: 'ch' }, [h('button', { class: 'g-btn', 'aria-label': '前の月', onclick: function () { go(-1); } }, '‹'), h('b', {}, y + '年' + (m + 1) + '月'), h('button', { class: 'g-btn', 'aria-label': '次の月', onclick: function () { go(1); } }, '›')]),
+      h('div', { class: 'cg' }, cells)
+    ]);
+  }
+  function quick(t) {
+    return h('div', { class: 'g-quick' }, [['今日', M.today], ['明日', M.today + 1], ['来週月', monday(M.today) + 7]].map(function (q) {
+      return h('button', { class: 'g-btn' + (t.s === q[1] ? ' on' : ''), 'data-quick': q[0], onclick: function () { moveTask(t.id, q[1]); } }, [q[0], h('small', {}, md(q[1]))]);
+    }));
+  }
   function sheetTask(t) {
     var p = t.p ? M.P[t.p] : null, ds = dueState(t);
     return [
@@ -518,6 +551,8 @@ var Gantt = (function () {
         t.ai ? [h('dt', {}, '担当'), h('dd', {}, 'AI')] : null,
         t.what ? [h('dt', {}, '内容'), h('dd', { class: 'pre' }, t.what)] : null
       ]),
+      S.saveError && S.saveError.id === t.id ? h('p', { class: 'g-saveerr', role: 'alert' }, S.saveError.text) : null,
+      t.done ? null : [quick(t), calendar(t)],
       p ? h('button', { class: 'g-done', onclick: function () { openProject(p.id); } }, 'プロジェクトを開く') : null
     ];
   }
@@ -557,7 +592,7 @@ var Gantt = (function () {
     /* 小窓の間は、後ろに触れないようにする */
     [].forEach.call(document.body.children, function (c) {
       if (c.dataset.gInert) { c.inert = false; delete c.dataset.gInert; }
-      if (s && !c.inert && c.tagName !== 'SCRIPT') { c.inert = true; c.dataset.gInert = '1'; }
+      if (s && !c.inert && c.tagName !== 'SCRIPT' && !c.classList.contains('toast')) { c.inert = true; c.dataset.gInert = '1'; }
     });
     if (!s) { if (S.from && S.from.isConnected) S.from.focus({ preventScroll: true }); return; }
     var body = s.type === 'task' ? sheetTask(M.T[s.id]) : s.type === 'project' ? sheetProject(M.P[s.id]) : sheetDay(s.n);

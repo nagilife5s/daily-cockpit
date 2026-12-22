@@ -62,17 +62,37 @@ function isOpen(t) { return t.status !== 'Done'; }
    「すべて今日へ」が来週月曜に飛ぶ事故を防ぐ）。表示用の週外フォールバックは resolveToday() */
 function realToday() { return MOCK_TODAY || jstTodayString(); }
 function todayStr() { return realToday(); }
-/* 実施予定日の付け替え（今日へ・今日・明日・📅）。日付のみで書くので、
-   もし校時割り当ての時刻が付いていた場合は消える（README §10 で割り切り済み） */
-function setTaskDate(t, d, soon) {
-  t = liveTask(t);
-  var snap = taskSnap(t);
+/* ---- 期間のあるタスク（dateEnd = 最後の日。1日だけなら null） ---- */
+function lastDayOf(t) { return t.dateEnd && t.dateEnd > t.date ? t.dateEnd : t.date; }
+/* その日の一覧に出すか。期間中の物は、今日の一覧にだけ足して出す */
+function onTodayList(t, d) { return t.date === d || (d === todayStr() && !!t.date && t.date < d && d <= lastDayOf(t)); }
+function inMidPeriod(t, d) { return !!t.date && t.date < d && d <= lastDayOf(t); }
+/* 端末側の写しの日付を動かす。終了日は期間の長さを保って一緒に（保存側と同じ） */
+function shiftTaskDay(t, d) {
+  if (!d) t.dateEnd = null;
+  else if (t.dateEnd && t.date) t.dateEnd = addDays(t.dateEnd, Math.round((Date.parse(d) - Date.parse(t.date)) / 86400000));
   t.date = d;
-  t.period = null; t.time = null;       /* 日付のみで書くのでコマ割り当ての時刻は消える */
+}
+/* 実施予定日の付け替え（今日へ・今日・明日・📅・タイムラインの小窓）。別の日へ移すときは時刻も終了日も残す。
+   同じ日を指定したときは「コマを外す」。保存に失敗したら画面を戻して知らせる */
+function setTaskDate(t, d, soon, onFail) {
+  t = liveTask(t);
+  var snap = taskSnap(t), patch = { date: d };
+  if (!d || d === t.date) { t.period = null; t.time = null; }
+  else patch.keepTime = true;
+  shiftTaskDay(t, d);
   syncWeekTask(t);
-  Store.updateTask(t.id, { date: d });
+  Store.updateTask(t.id, patch, null, function (err) {
+    var cur = liveTask(t);
+    if (cur.date === d) { cur.date = snap.date; cur.dateEnd = snap.dateEnd; cur.time = snap.time; cur.period = snap.period; syncWeekTask(cur); }
+    hideToast();
+    rerenderTasks();
+    if (onFail) onFail(snap);
+    onSaveFail(err);
+    reloadWeek();
+  });
   if (soon) rerenderTasksSoon(); else rerenderTasks();
-  showToast('「' + t.name + '」を' + (d ? mdw(d) : '日付なし') + 'に移しました' + ((snap.period || snap.time) ? '（コマは外れました）' : ''),
+  showToast('「' + t.name + '」を' + (d ? mdw(d) + (t.dateEnd ? '〜' + md(t.dateEnd) : '') : '日付なし') + 'に移しました' + ((snap.period || snap.time) && !t.time && !t.period ? '（コマは外れました）' : ''),
             function () { restoreTask(t, snap); });
 }
 /* 画面の行が掴んでいる task は、週の読み直しで古いオブジェクトになっていることがある（2026-12-08。
@@ -295,7 +315,7 @@ function finishTask(t, soon) { t = liveTask(t); var snap = taskSnap(t); settleSe
 
 /* ==== 取り消し（Undo）: 直前のタスク状態を控えておき、トーストから戻す ==== */
 function taskSnap(t) {
-  return { assignee: t.assignee || '自分', status: t.status, date: t.date, period: t.period, time: t.time || null, kind: t.kind, spentMin: t.spentMin || 0, startedAt: t.startedAt || null };
+  return { assignee: t.assignee || '自分', status: t.status, date: t.date, dateEnd: t.dateEnd || null, period: t.period, time: t.time || null, kind: t.kind, spentMin: t.spentMin || 0, startedAt: t.startedAt || null };
 }
 /* タスクの置き場所は「時刻」（t.time = 'H:mm'）。標準時程の開始と一致するときだけ t.period（校時）も入る（2026-11-05）。
    校時だけ持つ古い形（time 無し）も読めるよう、位置の取り出しは taskMin に集める */
@@ -324,7 +344,7 @@ function syncWeekTask(t) {    /* 週グリッド用の写しを合わせる（�
   var i = -1;
   list.some(function (x, k) { if (x.id === t.id) { i = k; return true; } return false; });
   if (t.date && isPlaced(t)) {
-    var rec = { id: t.id, name: t.name, date: t.date, period: t.period, time: t.time || null, status: t.status };
+    var rec = { id: t.id, name: t.name, date: t.date, dateEnd: t.dateEnd || null, period: t.period, time: t.time || null, status: t.status };
     if (i >= 0) list[i] = rec; else list.push(rec);
   } else if (i >= 0) {
     list.splice(i, 1);
@@ -333,11 +353,11 @@ function syncWeekTask(t) {    /* 週グリッド用の写しを合わせる（�
 }
 function restoreTask(t, snap) {
   t = liveTask(t);
-  t.status = snap.status; t.date = snap.date; t.period = snap.period; t.time = snap.time || null; t.kind = snap.kind;
+  t.status = snap.status; t.date = snap.date; t.dateEnd = snap.dateEnd; t.period = snap.period; t.time = snap.time || null; t.kind = snap.kind;
   t.spentMin = snap.spentMin; t.startedAt = snap.startedAt;
   if (snap.assignee) t.assignee = snap.assignee;
   syncWeekTask(t);
-  Store.updateTask(t.id, { assignee: t.assignee || '自分', status: t.status, date: taskDateValue(t), kind: t.kind, spentMin: t.spentMin,
+  Store.updateTask(t.id, { assignee: t.assignee || '自分', status: t.status, date: taskDateValue(t), dateEnd: t.dateEnd || null, kind: t.kind, spentMin: t.spentMin,
                            sessionStart: t.startedAt ? jstIso(t.startedAt) : null });
   rerenderTasks();
 }
@@ -459,7 +479,8 @@ function taskItem(task, opts) {
   if (task.mikomi) meta.appendChild(el('span', null, '~' + fmtMin(task.mikomi)));
   var sp = spentOf(task);
   if (sp > 0) meta.appendChild(el('span', 'spent', (task.status === '中断' ? '⏸計' : '計') + fmtMin(sp)));
-  if (task.date && opts.showDate) meta.appendChild(el('span', null, md(task.date)));
+  if (task.date && task.dateEnd) meta.appendChild(el('span', null, md(task.date) + '〜' + md(task.dateEnd)));
+  else if (task.date && opts.showDate) meta.appendChild(el('span', null, md(task.date)));
   if (task.deadline) {
     var urgent = isOpen(task) && task.deadline <= todayStr();
     meta.appendChild(el('span', 'due' + (urgent ? ' urgent' : ''), (urgent ? '！' : '') + '〆' + md(task.deadline)));
@@ -762,7 +783,7 @@ document.addEventListener('pointerdown', function (e) {
 
 function overdueTasks() {
   var td = todayStr();
-  return DUMMY_TASKS.filter(function (t) { return isOpen(t) && t.date && t.date < td; });
+  return DUMMY_TASKS.filter(function (t) { return isOpen(t) && t.date && lastDayOf(t) < td; });
 }
 
 /* --- 週タブの「今日のタスク」欄。pane スコープ --- */
@@ -799,10 +820,10 @@ function renderDayTasks(pane, date) {
   if (state.loading) { wrap.appendChild(el('div', 'empty', '読み込み中…')); return; }
   /* 新規作成（2026-09-15）: この日の日付だけ付けて作る（コマには置かない） */
   wrap.appendChild(quickAddForm('タスクを追加（Enter）', function (name) { createNewTask(name, date, null); }));
-  var all = DUMMY_TASKS.filter(function (t) { return t.date === date && t.kind !== '🗑ゴミ箱'; });
+  var all = DUMMY_TASKS.filter(function (t) { return onTodayList(t, date) && t.kind !== '🗑ゴミ箱'; });
   /* Day では、Focus / Autopilot のコマに置いたタスク（校時あり・未完了）は左の表に出ているので、右の一覧からは隠す。
      コマから外す(✕)と一覧に戻る。Week・学校全体は全部出す（2026-11-05 本人要望） */
-  var hideOnGrid = function (t) { return state.gridMode === 'day' && isPlaced(t) && isOpen(t); };
+  var hideOnGrid = function (t) { return state.gridMode === 'day' && t.date === date && isPlaced(t) && isOpen(t); };
   var doing = all.filter(function (t) { return isOpen(t) && t.kind !== '☎連絡待ち' && !hideOnGrid(t); });
   var waiting = all.filter(function (t) { return isOpen(t) && t.kind === '☎連絡待ち' && !hideOnGrid(t); });
   var done = all.filter(function (t) { return !isOpen(t); });

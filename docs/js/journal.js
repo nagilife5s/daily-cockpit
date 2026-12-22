@@ -261,7 +261,7 @@ function udeLines() {
     if (ask) L.push({ t: 'AIが返事待ちだよ（' + ask + '件）', act: 'gtd', tip: '押すと、GTDを開きます' });
     if (stop) L.push({ t: '止まっているAIがいるよ（' + stop + '件）', act: 'gtd', tip: '押すと、GTDを開きます' });
   }
-  var left = DUMMY_TASKS.filter(function (t) { return t.date === td && t.status !== 'Done'; }).length;
+  var left = DUMMY_TASKS.filter(function (t) { return onTodayList(t, td) && t.status !== 'Done'; }).length;
   if (left) L.push({ t: '今日のタスクは、あと' + left + '件だよ' });
   else if (!L.length) L.push({ t: '今日のタスクは全部おわり。おつかれさま' });
   return L;

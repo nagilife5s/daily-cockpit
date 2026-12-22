@@ -410,6 +410,9 @@ function saveTaskEdit(id, ch) {
   if ('projectIds' in ch) { patch.projectIds = ch.projectIds; set('projectIds', ch.projectIds); }
   if (ch.when) {
     var min = ch.when.time ? hmToMin(ch.when.time) : null;
+    var moved = { date: t.date, dateEnd: t.dateEnd || null };
+    shiftTaskDay(moved, ch.when.date);
+    set('dateEnd', moved.dateEnd);
     set('date', ch.when.date);
     set('time', min != null ? minToHm(min) : null);
     set('period', min != null ? periodAtMin(min) : null);

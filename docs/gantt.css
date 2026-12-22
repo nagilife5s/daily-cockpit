@@ -246,3 +246,20 @@
 .pj-view.seg{display:inline-flex;width:max-content;max-width:100%;border:0;border-radius:8px;padding:2px;overflow:visible;background:color-mix(in srgb,var(--ink,#1c2733) 8%,var(--card,#f8fbfe))}
 .pj-view.seg button{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:transparent;font-size:12px;white-space:nowrap}
 .pj-view.seg button[aria-pressed="true"]{background:var(--card,#f8fbfe);color:var(--ink,#1c2733);box-shadow:0 1px 4px rgba(0,0,0,.2)}
+
+/* 小窓で予定日を変える（2段目。2026-12-23） */
+.g-quick{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.g-quick .g-btn{flex-direction:column;gap:0;min-height:44px}.g-quick small{font-weight:500;font-size:11px}
+.g-calp{border:1px solid var(--edge);border-radius:12px;padding:8px}
+.g-calp .ch{display:flex;justify-content:space-between;align-items:center}
+.g-calp .cg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;margin-top:4px}
+.g-calp i{font-style:normal;font-size:11px;font-weight:700}
+.g-calp .cg button{border:0;background:transparent;border-radius:6px;height:38px;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0}
+.g-calp .cg u{height:3px;width:14px;border-radius:2px;background:color-mix(in srgb,var(--tx) 30%,var(--surf));text-decoration:none;display:block}
+.g-calp .cg u.over{width:22px;background:var(--tx)}.g-calp .cg u.none{visibility:hidden}
+.g-calp .o{opacity:.4}
+.g-calp .cg button.today{box-shadow:inset 0 0 0 1.5px var(--tx)}
+.g-calp .cg button.due{box-shadow:inset 0 0 0 2px var(--red)}
+.g-root .g-calp .cg button.on{background:var(--tx);color:var(--surf);opacity:1}.g-calp .cg button.on u{background:var(--surf)}
+.g-saveerr{margin:0;border:2px solid var(--red);border-radius:8px;padding:6px 8px;font-size:12.5px;font-weight:700}
+.toast{z-index:130}
+@media (max-width:700px){.g-calp .cg button{height:44px}}

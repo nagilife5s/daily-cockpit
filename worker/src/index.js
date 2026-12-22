@@ -467,7 +467,7 @@ function dateChange_(db, prop, cur, ymd) {
     return cur ? { date: null } : null;
   }
   if (cur && toJst_(cur.start).date === ymd) return null;
-  return { date: db === 'task' || !cur ? { start: ymd } : shiftDate_(cur, ymd) };
+  return { date: !cur ? { start: ymd } : shiftDate_(cur, ymd) };
 }
 
 /* まとめ先や近い日の予定を、画面に渡す形にする */
@@ -479,6 +479,38 @@ function briefOf_(db, pg) {
   }
   const d = toJst_(propDateRaw_(p['日付']));
   return { id: pg.id, name: propTitle_(p['Name']), date: d ? d.date : null, time: d ? d.time : null, created: pg.created_time };
+}
+
+/* タスクの実施予定日の書き込み（2026-12-23）。終了日があれば、期間の長さを保って一緒に動かす。
+   value は 'YYYY-MM-DD' か時刻つき。keepTime = 別の日へ移すだけ（今の時刻を残す）。
+   dateEnd は「日付なし」から元に戻すときの最後の日。今の値と同じなら null（書かない） */
+function taskDate_(cur, value, keepTime, dateEnd) {
+  const to = toJst_(value);
+  if (!to) throw new Error('日付の形が違います: ' + value);
+  let start = String(value);
+  if (!cur || !cur.start) {
+    const out = { start: start };
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(dateEnd || '')) && dateEnd > to.date) out.end = to.time ? jstIso_(dateEnd, to.time) : String(dateEnd);
+    return { date: out };
+  }
+  const from = toJst_(cur.start);
+  if (keepTime && !to.time && from.time) start = jstIso_(to.date, from.time);
+  const next = toJst_(start);
+  if (next.date === from.date && next.time === from.time) return null;
+  const out = { start: start };
+  if (cur.end) {
+    const end = toJst_(cur.end);
+    const days = Math.round((Date.parse(next.date) - Date.parse(from.date)) / 86400000);
+    /* 0時ちょうどに終わる物の最後の日は、前の日 */
+    const last = addDays_(end.time === '0:00' ? addDays_(end.date, -1) : end.date, days);
+    if (next.time && from.time && end.time) {
+      const t = toJst_(new Date(Date.parse(cur.end) + Date.parse(start) - Date.parse(cur.start)).toISOString());
+      out.end = jstIso_(t.date, t.time);
+    } else if (last > next.date) {
+      out.end = next.time ? jstIso_(last, next.time) : last;
+    }
+  }
+  return { date: out };
 }
 
 /* 期間の最後の日（その日を含む）。日本時間の0時ちょうどに終わる物は前の日まで */
@@ -1322,7 +1354,15 @@ function createApi(env) {
         /* 完了にした日を残す。完了を取り消したら消す（GTDタブの DONE 列用。2026-12-18） */
         props['完了日'] = patch.status === 'Done' ? { date: { start: todayJst_() } } : { date: null };
       }
-      if ('date' in patch)     props['実施予定日']   = patch.date ? { date: { start: patch.date } } : { date: null };
+      let dated = null;   /* 日付を変えるときだけ、今の値（終了日）を1件読む */
+      if ('date' in patch) {
+        if (!patch.date) props['実施予定日'] = { date: null };
+        else {
+          dated = await fetchPageOf_(taskId, 'task', 'DB_TASK のページ');
+          const w = taskDate_(((dated.properties || {})['実施予定日'] || {}).date, patch.date, patch.keepTime, patch.dateEnd);
+          if (w) props['実施予定日'] = w;
+        }
+      }
       if ('kind' in patch)     props['タスク種別']   = patch.kind ? { select: { name: patch.kind } } : { select: null };
       if ('assignee' in patch) props['担当']         = { select: { name: patch.assignee === 'AI' ? 'AI' : '自分' } };
       if ('naiyo' in patch) props['タスク内容'] = { rich_text: patch.naiyo ? [{ text: { content: String(patch.naiyo).slice(0, 2000) } }] : [] };   /* やること（2026-12-18） */
@@ -1340,7 +1380,7 @@ function createApi(env) {
         const ids = (patch.projectIds || []).map(String).filter(x => /^[0-9a-f-]{32,36}$/i.test(x)).slice(0, 5);
         props['PROJECT'] = { relation: ids.map(id => ({ id })) };
       }
-      if (!Object.keys(props).length) return { ok: true };
+      if (!Object.keys(props).length) return dated ? { ok: true, task: mapTask_(dated) } : { ok: true };
       const r = await patchPage_(taskId, { properties: props }, 'Notion への保存に失敗しました');
       /* 保存後の実際の値を返す（画面が書いた内容と照合して、食い違いを見つけるため。2026-11-05） */
       return { ok: true, task: r && r.json ? mapTask_(r.json) : null };
@@ -1439,7 +1479,7 @@ function createApi(env) {
       const t = await readTask_(task);
       if (t.assignee === 'AI' || t.status === 'Done') return;   /* もう写した・うでまるが担当へ渡したあとは触らない */
       const patch = { status: 'In Progress', assignee: 'AI', ai: 'うでまる', sessionStart: null }, td = todayJst_();
-      if (t.date !== td) patch.date = td;
+      if (t.date !== td) { patch.date = td; patch.keepTime = true; }
       if (t.startedAt) patch.spentMin = (t.spentMin || 0) + Math.max(0, Math.round((Date.now() - t.startedAt) / 60000));   /* 自分で計っていた時間は残す */
       await api.updateTask(task, patch);
     },

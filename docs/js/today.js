@@ -125,7 +125,7 @@ function saveJournal(date, patch) {
 
 function tasksOf(date) {
   var all = (state.week && state.week.allTasks) || [];
-  var out = all.filter(function (t) { return t.date === date; });
+  var out = all.filter(function (t) { return onTodayList(t, date); });
   /* 週の外の完了済みは allTasks に無いので getDay の分を足す（同じ id は allTasks を優先） */
   ((state.days[date] || {}).tasks || []).forEach(function (t) {
     if (!all.some(function (x) { return x.id === t.id; })) out.push(t);
@@ -553,32 +553,38 @@ function buildTaskView(root, view) {
   if (view === 'today') {
     var od = overdueTasks();
     if (od.length) {
-      var bulk = el('button', 'bulk', 'すべて今日へ');
+      /* 終了日を過ぎた期間タスクは、まとめて動かさず1件ずつ決める（しんすけさんの返事。2026-12-23） */
+      var movable = function () { return overdueTasks().filter(function (t) { return !t.dateEnd; }); };
+      var bulk = movable().length ? el('button', 'bulk', 'すべて今日へ') : null;
+      if (bulk)
       bulk.addEventListener('click', function () {
         if (bulk.disabled) return;
-        od = overdueTasks();                          /* 描いたあとに週を読み直していても、今のタスクで数える（2026-12-08） */
+        od = movable();                               /* 描いたあとに週を読み直していても、今のタスクで数える（2026-12-08） */
         if (!od.length) { rerenderTasks(); return; }
-        if (!confirm('積み残し ' + od.length + ' 件の実施予定日を今日（' + mdw(td) + '）に移しますか？')) return;
+        var kept = overdueTasks().length - od.length;
+        if (!confirm('積み残し ' + od.length + ' 件の実施予定日を今日（' + mdw(td) + '）に移しますか？' +
+                     (kept ? '\n期間のある ' + kept + ' 件は動かしません（1件ずつ決めてください）。' : ''))) return;
         bulk.disabled = true;
-        $all('.titem', bulk.closest('.tgroup') || root).forEach(function (r) { markRowPending(r, 'moved'); });
+        var ids = od.map(function (t) { return t.id; });
+        $all('.titem', bulk.closest('.tgroup') || root).forEach(function (r) { if (ids.indexOf(r.dataset.tid) >= 0) markRowPending(r, 'moved'); });
         var snaps = od.map(function (t) { return { t: t, snap: taskSnap(t) }; });
-        od.forEach(function (t) { t.date = td; t.period = null; t.time = null; syncWeekTask(t); });
-        Store.updateTasks(od.map(function (t) { return { id: t.id, patch: { date: td } }; }));   /* 1回の GAS 実行で */
+        od.forEach(function (t) { shiftTaskDay(t, td); syncWeekTask(t); });
+        Store.updateTasks(od.map(function (t) { return { id: t.id, patch: { date: td, keepTime: true } }; }));   /* 1回の GAS 実行で */
         rerenderTasksSoon();
         showToast(od.length + '件を今日へ移しました', function () {
-          snaps.forEach(function (x) { var t = x.t = liveTask(x.t), sn = x.snap; t.date = sn.date; t.period = sn.period; t.time = sn.time || null; syncWeekTask(t); });
+          snaps.forEach(function (x) { var t = x.t = liveTask(x.t), sn = x.snap; t.date = sn.date; t.dateEnd = sn.dateEnd; t.period = sn.period; t.time = sn.time || null; syncWeekTask(t); });
           Store.updateTasks(snaps.map(function (x) { return { id: x.t.id, patch: { date: taskDateValue(x.t) } }; }));
           rerenderTasks();
         });
       });
       root.appendChild(taskGroup('積み残し', od, 'overdue', { adjust: true, showDate: true }, null, bulk));
     }
-    var open = DUMMY_TASKS.filter(function (t) { return isOpen(t) && t.date === td && t.kind !== '☎連絡待ち' && t.kind !== '🗑ゴミ箱'; });
+    var open = DUMMY_TASKS.filter(function (t) { return isOpen(t) && onTodayList(t, td) && t.kind !== '☎連絡待ち' && t.kind !== '🗑ゴミ箱'; });
     open.sort(bySort);
     root.appendChild(taskGroup('今日やる', open, null, { sortable: true }, '今日のタスクはありません'));
-    var waiting = DUMMY_TASKS.filter(function (t) { return isOpen(t) && t.date === td && t.kind === '☎連絡待ち'; });
+    var waiting = DUMMY_TASKS.filter(function (t) { return isOpen(t) && onTodayList(t, td) && t.kind === '☎連絡待ち'; });
     if (waiting.length) root.appendChild(taskGroup('連絡待ち', waiting, null, {}));   /* 自分がやる物と混ぜない */
-    var done = DUMMY_TASKS.filter(function (t) { return t.status === 'Done' && t.date === td; });
+    var done = DUMMY_TASKS.filter(function (t) { return t.status === 'Done' && onTodayList(t, td); });
     if (done.length) root.appendChild(taskGroup('完了', done, null, {}));
 
   } else if (view === 'adjust') {
@@ -586,7 +592,7 @@ function buildTaskView(root, view) {
        INBOX ＝ 実施予定日が空の未完了（🗑ゴミ箱は出さない） */
     /* TODAY・INBOX とも種別ごとに分類して並べる（本人要望 2026-09-04） */
     var cols = el('div', 'adjust-cols');
-    var open2 = DUMMY_TASKS.filter(function (t) { return isOpen(t) && t.date === td; });
+    var open2 = DUMMY_TASKS.filter(function (t) { return isOpen(t) && onTodayList(t, td); });
     cols.appendChild(kindColumn('TODAY', 'planner', open2, { sortable: true }, 'まだ何も入っていません'));   /* 種別グループ内で並び替え可（2026-10-01） */
     var inbox = DUMMY_TASKS.filter(function (t) { return isOpen(t) && !t.date && t.kind !== '🗑ゴミ箱'; });
     cols.appendChild(kindColumn('INBOX', 'inbox', inbox, { assign: true }, 'INBOX は空です'));

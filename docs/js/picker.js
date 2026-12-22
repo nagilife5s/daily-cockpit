@@ -11,8 +11,13 @@ function periodTimeStr(p) {            /* '8:35' → '08:35'（ISO用にゼロ�
 
 function assignTaskToSlot(t, day, p, lane, min) {
   t = liveTask(t);
+  if (inMidPeriod(t, day) &&
+      !confirm('「' + t.name + '」は ' + md(t.date) + '〜' + md(t.dateEnd) + ' の期間タスクです。ここに置くと、長さはそのままで ' + md(day) + ' 始まりにずれます。置きますか？')) {
+    rerenderTasks();
+    return;
+  }
   var snap = taskSnap(t);
-  t.date = day;
+  shiftTaskDay(t, day);
   if (min != null) { t.time = minToHm(min); t.period = periodAtMin(min); p = t.period; }   /* 時刻で置く（7:00 など） */
   else { t.period = p; t.time = PERIOD_START[p - 1]; }
   var patch = null;
@@ -88,7 +93,7 @@ function openTaskPicker(day, p, x, y, min) {
   closeTaskPicker();
   /* 候補＝その日に実施予定のタスクだけ（本人要望 2026-09-01: INBOX・積み残しは出さない） */
   var cands = DUMMY_TASKS.filter(function (t) {
-    return isOpen(t) && !isPlaced(t) && t.kind !== '🗑ゴミ箱' && t.date === day;
+    return isOpen(t) && (!isPlaced(t) || t.date !== day) && t.kind !== '🗑ゴミ箱' && onTodayList(t, day);
   });
   cands.sort(bySort);
 
@@ -135,7 +140,7 @@ function openTaskPicker(day, p, x, y, min) {
 
   /* 遠回りしなくて済むよう、INBOX・積み残しは折り畳みで出せる（既定では閉じる） */
   var more = DUMMY_TASKS.filter(function (t) {
-    return isOpen(t) && !isPlaced(t) && t.kind !== '🗑ゴミ箱' && t.date !== day && (!t.date || t.date < realToday());
+    return isOpen(t) && !isPlaced(t) && t.kind !== '🗑ゴミ箱' && !onTodayList(t, day) && (!t.date || lastDayOf(t) < realToday());
   });
   if (more.length) {
     var moreBtn = el('button', 'tp-more', 'INBOX・積み残しから探す ▾（' + more.length + '）');

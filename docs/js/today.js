@@ -1,0 +1,605 @@
+/* --- タスクタブ --- */
+/* ==========================================================================
+   Today タブ（Setup / Close）— 2026-09-18 新設
+   設計: daily-cockpit/設計メモ｜朝夜クローズ.md
+
+   ねらいは「1日を開いて閉じる」を1か所に寄せること。
+     Setup（朝）… 出勤区分（違っていればその場で直せる）・予定・タスクを確認する。最後に完了を押す
+     Close（夜）… 実績を見ながら出勤区分を確定し、休日に部活へ出た日はここで記録する
+
+   ★このタブが書くのは Daily Journaling all の
+     セットアップ済 / クローズ済 / 出勤 / 部活従事 / 部活時間 の5つだけ。
+     Journaling・行事・休暇・GTDフィードバックには触らない（持ち主が別）。
+   ========================================================================== */
+var SHUKKIN_OPTS = ['出勤', '出張', '年休', '特別休暇', '職免', '夏休', '弔休', '休み'];
+var CLUB_OPTS = ['通常練習', '練習試合', '大会'];
+
+/* input[type=time] の value は時も2桁の HH:MM でないと黙って空になる（起案書アプリで踏んだ罠）。
+   サーバーは 'H:mm' で返してくるのでここで詰める */
+function hhmm2(t) {
+  if (!t) return '';
+  var a = String(t).split(':');
+  return ('0' + a[0]).slice(-2) + ':' + ('0' + a[1]).slice(-2);
+}
+
+function renderTodayTab() {
+  var root = $('#today-root');
+  if (!root) return;
+  root.textContent = '';
+  var date = state.selectedDate || realToday();
+  ensureDay(date);
+  $all('#today-seg button').forEach(function (b) {
+    b.setAttribute('aria-selected', String(b.dataset.tview === state.todayView));
+  });
+  $('#journal-root').hidden = state.todayView !== 'journal';
+  if (state.todayView === 'journal') { renderJournalTab(); return; }
+  if (state.todayView === 'list') { renderTodayList(root); return; }
+  root.appendChild(todayHead(date));
+
+  var dd = dayData(date);
+  var j = dd.journal;
+  if (!j) {
+    var c = el('div', 'card wide');
+    c.appendChild(el('h3', null, mdw(date)));
+    c.appendChild(el('p', 'none', dd.error ? ('この日を読めません: ' + dd.error)
+      : (dd.loading ? '読み込み中…'
+      : 'この日の Daily Journaling ページがまだありません（セットアップちゃんは毎朝5:00に走ります）')));
+    root.appendChild(c);
+    if (state.todayView !== 'close' && !dd.loading) root.appendChild(setupJournalCard(date));   /* ページが無くても前日の日記は読める */
+    return;
+  }
+  if (state.todayView === 'close') renderTodayClose(root, date, j, dd);
+  else renderTodaySetup(root, date, j, dd);
+}
+
+/* 日付と日送り。昨日の閉じ忘れをその場で片付けられるように前後に動かせる */
+function todayHead(date) {
+  var head = el('div', 'today-head');
+  head.appendChild(el('span', 'today-date', mdw(date)));
+  var nav = el('div', 'dnav');
+  [['-1', '‹'], ['today', '今日'], ['1', '›']].forEach(function (pair) {
+    var b = el('button', null, pair[1]);
+    b.dataset.d = pair[0];
+    if (pair[0] === 'today') b.disabled = (date === realToday());
+    nav.appendChild(b);
+  });
+  nav.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-d]');
+    if (!b || b.disabled) return;
+    state.selectedDate = (b.dataset.d === 'today') ? realToday() : addDays(date, +b.dataset.d);
+    ensureDay(state.selectedDate);
+    withTransition(renderTodayTab);
+  });
+  head.appendChild(nav);
+  return head;
+}
+
+function tdySec(title, icon) {
+  var sec = el('section', 'tdy-sec');
+  var h = el('h2', 'sec-h');
+  if (icon) h.appendChild(iconSpan(icon));
+  h.appendChild(document.createTextNode(title));
+  sec.appendChild(h);
+  return sec;
+}
+function tdyCard(label, text, noneText) {
+  var c = el('div', 'card');
+  c.appendChild(el('h3', null, label));
+  c.appendChild(el('p', text ? null : 'none', text || (noneText || '—')));
+  return c;
+}
+
+/* 出勤区分。editable=true で押して切り替えられる（Setup・Close の両方で使う） */
+function shukkinChips(j, date, editable) {
+  var wrap = el('div', 'tdy-chips');
+  var cur = (j.shukkin || []).slice();
+  SHUKKIN_OPTS.forEach(function (name) {
+    var on = cur.indexOf(name) >= 0;
+    if (!editable && !on) return;                 /* 確認モードでは入っているものだけ出す */
+    var b = el('button', 'tdy-chip', name);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(on));
+    if (!editable) { b.disabled = true; }
+    else b.addEventListener('click', function () {
+      var next = (j.shukkin || []).slice();
+      var i = next.indexOf(name);
+      if (i >= 0) next.splice(i, 1); else next.push(name);
+      saveJournal(date, { shukkin: next });
+    });
+    wrap.appendChild(b);
+  });
+  if (!wrap.children.length) wrap.appendChild(el('span', 'none', '—（未設定）'));
+  return wrap;
+}
+
+/* 楽観更新 → Notion。失敗したら enqueueWrite が知らせて週を取り直す */
+function saveJournal(date, patch) {
+  var j = dayData(date).journal;
+  if (j) Object.keys(patch).forEach(function (k) { j[k] = patch[k]; });
+  Store.updateJournalDay(date, patch);
+  /* 一覧のキャッシュにも反映（戻ったときに古い表示にならないように） */
+  var rec = ((state.jrMonths || {})[date.slice(0, 7)] || []).filter(function (r) { return r.date === date; })[0];
+  if (rec) Object.keys(patch).forEach(function (k) { rec[k] = patch[k]; });
+  withTransition(renderTodayTab);
+}
+
+function tasksOf(date) {
+  var all = (state.week && state.week.allTasks) || [];
+  var out = all.filter(function (t) { return t.date === date; });
+  /* 週の外の完了済みは allTasks に無いので getDay の分を足す（同じ id は allTasks を優先） */
+  ((state.days[date] || {}).tasks || []).forEach(function (t) {
+    if (!all.some(function (x) { return x.id === t.id; })) out.push(t);
+  });
+  return out;
+}
+
+function doneButton(label, sub, pressed, onClick) {
+  var b = el('button', 'tdy-done');
+  b.type = 'button';
+  b.setAttribute('aria-pressed', String(!!pressed));
+  b.appendChild(document.createTextNode(pressed ? ('✓ ' + label) : label));
+  if (sub) b.appendChild(el('span', 'sub', sub));
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+/* --------------------------------------------------------------- Setup（朝） */
+function setupJournalCard(date) {
+  var sec = tdySec('前の日の日記', 'book');
+  sec.classList.add('tdy-journal');
+  var lo = addDays(date, -7), hi = addDays(date, -1);
+  var months = [hi.slice(0, 7)];
+  if (lo.slice(0, 7) !== months[0]) months.push(lo.slice(0, 7));
+  var waiting = months.filter(function (m) { return state.jrMonths[m] === undefined || state.jrMonths[m] === null; });
+  if (waiting.length) {
+    sec.appendChild(el('div', 'none', '読み込み中…'));
+    waiting.forEach(function (m) {
+      jrEnsureMonth(m, function () { if (state.mode === 'today') renderTodayTab(); });
+    });
+    return sec;
+  }
+  var rec = null;
+  months.forEach(function (m) {
+    (state.jrMonths[m] || []).forEach(function (r) {
+      if (r.date >= lo && r.date <= hi && (r.text || '').trim() && (!rec || r.date > rec.date)) rec = r;
+    });
+  });
+  if (!rec) { sec.appendChild(el('div', 'none', 'この1週間の日記はまだありません')); return sec; }
+  if (rec.date !== hi) sec.appendChild(el('div', 'st', '前日の日記はまだないので、' + mdw(rec.date) + ' の日記を出しています'));
+  sec.appendChild(jrEntry(rec));
+  return sec;
+}
+/* compact=一覧の中。前日の日記・今日基準のタスク欄・リンク類と、Close と重なる出勤区分を省く */
+function renderTodaySetup(root, date, j, dd, compact) {
+  /* セットアップちゃんが「今日はどんな日」の提案に置いた ⚠️ 行だけを拾って先頭に出す。
+     休暇管理簿との食い違いはここに来る（専用プロパティを増やさない判断。設計メモ 3-3） */
+  var warns = String(j.donnahi || '').split(/\r?\n/).filter(function (l) { return /^[\s・\-]*⚠/.test(l); });
+  if (warns.length) {
+    var w = el('div', 'tdy-warn');
+    warns.forEach(function (l) { w.appendChild(el('p', null, l.trim())); });
+    root.appendChild(w);
+  }
+
+  /* 0. 前の日の日記（2026-11-20 本人要望）。前日が空なら、7日以内でいちばん近い日記を出す */
+  if (!compact) root.appendChild(setupJournalCard(date));
+
+  /* 1. 勤務。2026-09-29: カードの幅がまちまちで読みにくかったので、見出し列をそろえた1本の表にした。
+     空の項目も「—」で出して、日によって並びが変わらないようにする */
+  var s1 = tdySec('勤務', 'flag');
+  var t1 = el('table', 'tdy-tbl tdy-kv');
+  var tb1 = el('tbody');
+  function kvRow(label, content) {
+    var tr = el('tr');
+    tr.appendChild(el('th', null, label));
+    var td = el('td');
+    if (typeof content === 'string' || content == null) {
+      td.appendChild(el('div', content ? 'kv-text' : 'none', content || '—'));
+    } else td.appendChild(content);
+    tr.appendChild(td);
+    tb1.appendChild(tr);
+  }
+  /* 2026-10-01: セットアップちゃんの判定が違う日があるので、朝のうちに直せるようにした（Close と同じチップ） */
+  var sk = el('div');
+  sk.appendChild(shukkinChips(j, date, true));
+  if (j.kyukaKanri) sk.appendChild(el('div', 'st', j.kyukaKanri));
+  sk.appendChild(el('div', 'st', '全日の休暇は「出勤」を外す。半日・時間休は「出勤」と両方入れる。'));
+  if (!compact) kvRow('出勤区分', sk);
+  kvRow('出張', j.shucchou);
+  kvRow('行事', j.gyouji);
+  kvRow('日直', j.nichoku);
+  kvRow('連絡', j.renraku);
+  t1.appendChild(tb1);
+  s1.appendChild(t1);
+  root.appendChild(s1);
+
+  /* 2. 今日の授業。概要が空のコマは目立たせる（朝に入れるのが本人の運用） */
+  /* ★コマ位置の正は periodLabels。classify() に通す（時刻は見ない。README §6） */
+  var lessons = [];
+  (dd.schedule || []).forEach(function (r) {
+    if (r.excluded) return;                      /* 「関係なし」にした授業は出さない */
+    var c = classify(r);
+    if (c.hidden || !c.runs.length) return;
+    lessons.push({
+      rec: r,
+      from: c.runs[0].from,
+      label: c.runs.map(function (x) { return x.from === x.to ? (x.from + '限') : (x.from + '〜' + x.to + '限'); }).join(' ')
+    });
+  });
+  lessons.sort(function (a, b) { return a.from - b.from; });
+  var s2 = tdySec('授業', 'book');
+  if (!lessons.length) {
+    s2.appendChild(el('p', 'none', 'コマの登録はありません'));
+  } else {
+    var t2 = el('table', 'tdy-tbl');
+    var tb2 = el('tbody');
+    lessons.forEach(function (L) {
+      var tr = el('tr');
+      tr.appendChild(el('td', 'n', L.label));
+      var td = el('td');
+      td.appendChild(el('div', null, L.rec.name || '—'));
+      td.appendChild(el('div', 'st', L.rec.summary || '概要が未入力'));
+      var slb = sciLinkBtn(L.rec);
+      if (slb) td.appendChild(slb);
+      tr.appendChild(td);
+      tb2.appendChild(tr);
+    });
+    t2.appendChild(tb2);
+    s2.appendChild(t2);
+  }
+  root.appendChild(s2);
+
+  if (!compact) {
+  /* 2.5 タスクに取りかかる前の確認先（2026-10-01）。Gmail の前日分処理 → コドモン（保育園日記）の確認 → kintone の受領文書の処理 */
+  var sm = tdySec('メール・コドモン・受領文書', 'letter');
+  var mw = el('div', 'tdy-chips');
+  [['Gmail を開く', 'https://mail.google.com/'],
+   ['コドモン（保育園日記）を開く', 'https://app.notion.com/p/05267eaa071e42daa262b440c626d7ef'],
+   ['受領文書（kintone）を開く', 'https://town-yoshika.cybozu.com/k/380/?view=5520215']].forEach(function (pair) {
+    var a = el('a', 'tdy-chip', pair[0]);
+    a.href = pair[1]; a.target = '_blank'; a.rel = 'noopener';
+    mw.appendChild(a);
+  });
+  sm.appendChild(mw);
+  root.appendChild(sm);
+
+  /* 3. タスク（2026-09-29: Tasks タブの TODAY／タスク管理／すべて をここでも使えるようにした。
+     朝のセットアップでそのまま調整まで済ませるため。Tasks タブは当面そのまま残す） */
+  var s3 = tdySec('タスク', 'planner');
+  var seg = el('div', 'seg tdy-taskseg');
+  seg.setAttribute('role', 'tablist');
+  [['today', 'TODAY'], ['adjust', 'タスク管理'], ['all', 'すべて']].forEach(function (pair) {
+    var b = el('button', null, pair[1]);
+    b.type = 'button';
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(state.setupTaskView === pair[0]));
+    b.addEventListener('click', function () {
+      if (state.setupTaskView === pair[0]) return;
+      state.setupTaskView = pair[0];
+      withTransition(renderTodayTab);
+    });
+    seg.appendChild(b);
+  });
+  s3.appendChild(seg);
+  if (date !== todayStr()) s3.appendChild(el('p', 'st', '※ タスク欄は常に「今日」（' + mdw(todayStr()) + '）基準です'));
+  var tg = el('div', 'tdy-tasks');
+  buildTaskView(tg, state.setupTaskView);
+  s3.appendChild(tg);
+  root.appendChild(s3);
+
+  /* 4. リンク（Gmail・kintone 等はここから飛ぶ。登録は Notion のクイックリンク DB） */
+  var links = (state.week && state.week.links && state.week.links.items) || [];
+  if (links.length) {
+    var s4 = tdySec('リンク', 'letter');
+    var lw = el('div', 'tdy-chips');
+    links.forEach(function (it) {
+      if (!it || !it.url) return;                /* サーバーが http(s)/mailto 以外を null にして返す */
+      var a = el('a', 'tdy-chip', it.name);
+      a.href = it.url; a.target = '_blank'; a.rel = 'noopener';
+      lw.appendChild(a);
+    });
+    if (lw.children.length) { s4.appendChild(lw); root.appendChild(s4); }
+  }
+
+  }
+
+  /* 5. セットアップ済 */
+  root.appendChild(doneButton(
+    j.setupDone ? '今朝のセットアップ済み' : '今朝のセットアップを完了にする',
+    j.setupDone ? 'もう一度押すと取り消します' : '確認し終わったら押す',
+    j.setupDone,
+    function () { saveJournal(date, { setupDone: !j.setupDone }); }
+  ));
+}
+
+/* --------------------------------------------------------------- Close（夜） */
+function renderTodayClose(root, date, j, dd) {
+  /* 1. GTDフィードバック（16:45 のスケジュールタスクが書く所見） */
+  var s1 = tdySec('今日の所見', 'mega');
+  var c1 = el('div', 'card wide');
+  c1.appendChild(el('p', j.gtdfb ? null : 'none',
+    j.gtdfb || 'まだ生成されていません（毎日16:45に走ります）'));
+  s1.appendChild(c1);
+  root.appendChild(s1);
+
+  /* 2. 実績表。プロパティの文章ではなく DB_TASK から毎回組む＝開いた瞬間が最新 */
+  var ts = tasksOf(date);
+  var s2 = tdySec('タスクの実績', 'tick');
+  if (!ts.length) {
+    s2.appendChild(el('p', 'none', 'この日のタスクはありません'));
+  } else {
+    var t2 = el('table', 'tdy-tbl');
+    var th = el('thead'), htr = el('tr');
+    ['タスク', '見込み', '実績'].forEach(function (x, i) {
+      var c = el('th', i ? 'n' : null, x); htr.appendChild(c);
+    });
+    th.appendChild(htr); t2.appendChild(th);
+    var tb = el('tbody');
+    var sumM = 0, sumS = 0;
+    ts.sort(function (a, b) { return (a.status === 'Done' ? 1 : 0) - (b.status === 'Done' ? 1 : 0); });
+    ts.forEach(function (t) {
+      var tr = el('tr');
+      var td = el('td');
+      td.appendChild(el('div', null, t.name));
+      td.appendChild(el('div', 'st' + (t.status === 'Done' ? ' done' : ''),
+        t.status === 'Done' ? '✓ 完了' : (t.status === 'In Progress' ? '進行中' : (t.status === '中断' ? '中断' : (t.status === '確認待ち' ? '確認待ち' : '未着手')))));
+      tr.appendChild(td);
+      var m = (typeof t.mikomi === 'number') ? t.mikomi : null;
+      var sp = t.spentMin || 0;
+      if (m) sumM += m;
+      sumS += sp;
+      tr.appendChild(el('td', 'n', m ? (m + '分') : '—'));
+      tr.appendChild(el('td', 'n', sp ? (sp + '分') : '—'));
+      tb.appendChild(tr);
+    });
+    var sr = el('tr', 'sum');
+    sr.appendChild(el('td', null, '合計（' + ts.filter(function (t) { return t.status === 'Done'; }).length + '/' + ts.length + ' 完了）'));
+    sr.appendChild(el('td', 'n', sumM ? (sumM + '分') : '—'));
+    sr.appendChild(el('td', 'n', sumS ? (sumS + '分') : '—'));
+    tb.appendChild(sr);
+    t2.appendChild(tb);
+    s2.appendChild(t2);
+  }
+  root.appendChild(s2);
+
+  /* 3. 出勤区分の確定。ここが月末の出勤簿・休暇願簿の元データになる */
+  var s3 = tdySec('出勤区分を確定する', 'flag');
+  var c3 = el('div', 'card wide');
+  c3.appendChild(shukkinChips(j, date, true));
+  if (j.kyukaKanri) c3.appendChild(el('p', 'st', j.kyukaKanri));
+  c3.appendChild(el('p', 'st', '全日の休暇は「出勤」を外す。半日・時間休は「出勤」と両方入れる。'));
+  s3.appendChild(c3);
+  root.appendChild(s3);
+
+  /* 4. 部活動（特殊勤務簿の唯一の入力点）。勤務日以外に出た日だけ埋める */
+  var s4 = tdySec('部活動（勤務日以外に出た日だけ）', 'volley');
+  var c4 = el('div', 'card wide');
+  var row = el('div', 'tdy-club');
+  var sel = el('select');
+  var o0 = el('option', null, '—'); o0.value = ''; sel.appendChild(o0);
+  CLUB_OPTS.forEach(function (n) {
+    var o = el('option', null, n); o.value = n;
+    if (j.club === n) o.selected = true;
+    sel.appendChild(o);
+  });
+  var i1 = el('input'); i1.type = 'time'; i1.value = hhmm2(j.clubStart);
+  var i2 = el('input'); i2.type = 'time'; i2.value = hhmm2(j.clubEnd);
+  function commitClub() {
+    saveJournal(date, {
+      club: sel.value || null,
+      clubStart: i1.value || null,
+      clubEnd: i2.value || null
+    });
+  }
+  sel.addEventListener('change', commitClub);
+  i1.addEventListener('change', commitClub);
+  i2.addEventListener('change', commitClub);
+  row.appendChild(sel);
+  row.appendChild(i1);
+  row.appendChild(el('span', 'st', '〜'));
+  row.appendChild(i2);
+  c4.appendChild(row);
+  s4.appendChild(c4);
+  root.appendChild(s4);
+
+  /* 5. クローズ済 */
+  root.appendChild(doneButton(
+    j.closeDone ? 'この日は閉じてあります' : 'この日を閉じる',
+    j.closeDone ? 'もう一度押すと取り消します' : '月末はここが付いていない日だけ見ればよくなる',
+    j.closeDone,
+    function () { saveJournal(date, { closeDone: !j.closeDone }); }
+  ));
+}
+
+/* --------------------------------------------------------------- 一覧（2026-12-02）
+   日ごとの セットアップ済／クローズ済 を月単位で並べ、押すとその場に1日の中身を開く。
+   クローズし忘れた日をまとめて片付けるための入口。読むのは getJournalMonth（Journal タブと同じキャッシュ jrMonths）。
+   中身を見ながらセットアップ・クローズの完了まで押せる（2026-12-03）。 */
+function openTodayList() {
+  state.todayView = 'list';
+  state.tlOpen = null;
+  Object.keys(state.jrMonths || {}).forEach(function (m) { delete state.jrMonths[m]; });   /* 開くたびに Notion から取り直す */
+  withTransition(renderTodayTab);
+}
+/* 行を押すと、その下に1日の中身を開く／閉じる */
+function toggleTodayRow(date) {
+  var open = state.tlOpen !== date;
+  state.tlOpen = open ? date : null;
+  if (open && state.days[date] && state.days[date].error) delete state.days[date];   /* 失敗していたら読み直す */
+  renderTodayTab();
+  var row = open && $('.tl-item.open');
+  if (row) row.scrollIntoView({ block: 'start' });
+}
+/* 開いた中身: その日の日記 → 授業・行事 → セットアップ完了 → 実績・出勤区分・部活 → クローズ */
+function todayListPanel(r) {
+  var box = el('div', 'tl-panel');
+  ensureDay(r.date);
+  var dd = dayData(r.date), j = dd.journal;
+  if (!j) {
+    box.appendChild(el('p', 'none', dd.error ? ('この日を読めません: ' + dd.error)
+      : (dd.loading ? '読み込み中…' : 'この日の Daily Journaling ページが見つかりません')));
+    return box;
+  }
+  var dj = tdySec('この日の日記', 'book');
+  if ((r.text || '').trim()) dj.appendChild(jrEntry(r));
+  else dj.appendChild(el('p', 'none', '日記はまだありません'));
+  box.appendChild(dj);
+  box.appendChild(el('h3', 'tl-part', '朝のセットアップ'));
+  renderTodaySetup(box, r.date, j, dd, true);
+  box.appendChild(el('h3', 'tl-part', '夜のクローズ'));
+  renderTodayClose(box, r.date, j, dd);
+  return box;
+}
+function renderTodayList(root) {
+  var today = realToday();
+  var ym = state.tlYm || today.slice(0, 7);
+  var onlyOpen = lsGetSafe('dc.tlOnlyOpen', '1') === '1';
+
+  var head = el('div', 'today-head');
+  head.appendChild(el('span', 'today-date', ym.slice(0, 4) + '年' + (+ym.slice(5)) + '月'));
+  var nav = el('div', 'dnav');
+  [['-1', '‹'], ['0', '今月'], ['1', '›']].forEach(function (pair) {
+    var b = el('button', null, pair[1]);
+    b.dataset.n = pair[0];
+    if (pair[0] === '0') b.disabled = (ym === today.slice(0, 7));
+    if (pair[0] === '1') b.disabled = (ym >= today.slice(0, 7));   /* 未来の月は日記ページがない */
+    nav.appendChild(b);
+  });
+  nav.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-n]');
+    if (!b || b.disabled) return;
+    state.tlOpen = null;
+    state.tlYm = b.dataset.n === '0' ? today.slice(0, 7) : addMonthsYm(ym, +b.dataset.n);
+    withTransition(renderTodayTab);
+  });
+  head.appendChild(nav);
+  var lab = el('label', 'tl-only');
+  var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = onlyOpen;
+  cb.addEventListener('change', function () { lsSetSafe('dc.tlOnlyOpen', cb.checked ? '1' : '0'); renderTodayTab(); });
+  lab.appendChild(cb);
+  lab.appendChild(document.createTextNode(' 未完了の日だけ'));
+  head.appendChild(lab);
+  root.appendChild(head);
+
+  var recs = state.jrMonths[ym];
+  if (recs === undefined || recs === null) {
+    root.appendChild(el('div', 'stateband', '読み込み中…'));
+    if (recs === undefined) {
+      state.jrMonths[ym] = null;
+      Store.flush(function () {
+        Store.getJournalMonth(ym, function (res) {
+          state.jrMonths[ym] = res || [];
+          if (state.mode === 'today' && state.todayView === 'list') renderTodayTab();
+        }, function () {
+          delete state.jrMonths[ym];
+          if (state.mode !== 'today' || state.todayView !== 'list') return;
+          root.textContent = '';
+          root.appendChild(el('div', 'stateband', '取得に失敗しました。一覧をもう一度開いてください'));
+        });
+      });
+    }
+    return;
+  }
+  var days = recs.filter(function (r) { return r.date <= today; })
+                 .sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+  if (days.length && days[0].setupDone === undefined) {
+    root.appendChild(el('div', 'stateband', '一覧の表示には Worker の更新（npx wrangler deploy）が必要です'));
+    return;
+  }
+  var needS = 0, needC = 0;
+  days.forEach(function (r) {
+    if (r.date >= today) return;                       /* 今日はまだ途中なので「し忘れ」に数えない */
+    if (!r.setupDone) needS++;
+    if (!r.closeDone) needC++;
+  });
+  var sum = el('p', 'tl-sum');
+  sum.appendChild(document.createTextNode('今日より前の日: '));
+  sum.appendChild(el('b', needC ? 'warn' : null, 'クローズ未 ' + needC + '日'));
+  sum.appendChild(document.createTextNode(' ／ '));
+  sum.appendChild(el('b', needS ? 'warn' : null, 'セットアップ未 ' + needS + '日'));
+  root.appendChild(sum);
+
+  var shown = onlyOpen ? days.filter(function (r) { return !r.setupDone || !r.closeDone || r.date === state.tlOpen; }) : days;
+  if (!shown.length) {
+    root.appendChild(el('div', 'stateband', onlyOpen ? 'この月は全部済んでいます ✓' : 'この月の日記ページはありません'));
+    return;
+  }
+  var list = el('div', 'tl-list');
+  shown.forEach(function (r) {
+    var open = state.tlOpen === r.date;
+    var item = el('div', 'tl-item' + (open ? ' open' : '') + (r.date === today ? ' today' : ''));
+    var row = el('button', 'tl-row');
+    row.type = 'button';
+    row.setAttribute('aria-expanded', String(open));
+    row.appendChild(el('span', 'tl-caret', open ? '▾' : '▸'));
+    row.appendChild(el('span', 'tl-date', mdw(r.date)));
+    row.appendChild(el('span', 'tl-shukkin', (r.shukkin || []).join('・') || '—'));
+    [['セットアップ', r.setupDone], ['クローズ', r.closeDone]].forEach(function (x) {
+      row.appendChild(el('span', 'tl-btn' + (x[1] ? ' done' : ''), (x[1] ? '✓ ' : '') + x[0]));
+    });
+    row.addEventListener('click', function () { toggleTodayRow(r.date); });
+    item.appendChild(row);
+    if (open) item.appendChild(todayListPanel(r));
+    list.appendChild(item);
+  });
+  root.appendChild(list);
+}
+
+/* タスクの3ビュー（TODAY／タスク管理／すべて）を root に描く。Setup から使う（2026-09-29。Tasks タブは 2026-10-02 に廃止して Science に置き換えた） */
+function buildTaskView(root, view) {
+  var td = todayStr();
+  if (state.loading) { root.appendChild(el('div', 'stateband', '読み込み中…')); return; }
+  if (state.error) { root.appendChild(el('div', 'stateband', 'タスクを取得できませんでした。週タブの「再読み込み」を押してください')); return; }
+
+  if (view === 'today') {
+    var od = overdueTasks();
+    if (od.length) {
+      var bulk = el('button', 'bulk', 'すべて今日へ');
+      bulk.addEventListener('click', function () {
+        if (bulk.disabled) return;
+        od = overdueTasks();                          /* 描いたあとに週を読み直していても、今のタスクで数える（2026-12-08） */
+        if (!od.length) { rerenderTasks(); return; }
+        if (!confirm('積み残し ' + od.length + ' 件の実施予定日を今日（' + mdw(td) + '）に移しますか？')) return;
+        bulk.disabled = true;
+        $all('.titem', bulk.closest('.tgroup') || root).forEach(function (r) { markRowPending(r, 'moved'); });
+        var snaps = od.map(function (t) { return { t: t, snap: taskSnap(t) }; });
+        od.forEach(function (t) { t.date = td; t.period = null; t.time = null; syncWeekTask(t); });
+        Store.updateTasks(od.map(function (t) { return { id: t.id, patch: { date: td } }; }));   /* 1回の GAS 実行で */
+        rerenderTasksSoon();
+        showToast(od.length + '件を今日へ移しました', function () {
+          snaps.forEach(function (x) { var t = x.t = liveTask(x.t), sn = x.snap; t.date = sn.date; t.period = sn.period; t.time = sn.time || null; syncWeekTask(t); });
+          Store.updateTasks(snaps.map(function (x) { return { id: x.t.id, patch: { date: taskDateValue(x.t) } }; }));
+          rerenderTasks();
+        });
+      });
+      root.appendChild(taskGroup('積み残し', od, 'overdue', { adjust: true, showDate: true }, null, bulk));
+    }
+    var open = DUMMY_TASKS.filter(function (t) { return isOpen(t) && t.date === td && t.kind !== '☎連絡待ち' && t.kind !== '🗑ゴミ箱'; });
+    open.sort(bySort);
+    root.appendChild(taskGroup('今日やる', open, null, { sortable: true }, '今日のタスクはありません'));
+    var waiting = DUMMY_TASKS.filter(function (t) { return isOpen(t) && t.date === td && t.kind === '☎連絡待ち'; });
+    if (waiting.length) root.appendChild(taskGroup('連絡待ち', waiting, null, {}));   /* 自分がやる物と混ぜない */
+    var done = DUMMY_TASKS.filter(function (t) { return t.status === 'Done' && t.date === td; });
+    if (done.length) root.appendChild(taskGroup('完了', done, null, {}));
+
+  } else if (view === 'adjust') {
+    /* タスク管理（Notion の調整タブ相当）: TODAY と INBOX を並べる。
+       INBOX ＝ 実施予定日が空の未完了（🗑ゴミ箱は出さない） */
+    /* TODAY・INBOX とも種別ごとに分類して並べる（本人要望 2026-09-04） */
+    var cols = el('div', 'adjust-cols');
+    var open2 = DUMMY_TASKS.filter(function (t) { return isOpen(t) && t.date === td; });
+    cols.appendChild(kindColumn('TODAY', 'planner', open2, { sortable: true }, 'まだ何も入っていません'));   /* 種別グループ内で並び替え可（2026-10-01） */
+    var inbox = DUMMY_TASKS.filter(function (t) { return isOpen(t) && !t.date && t.kind !== '🗑ゴミ箱'; });
+    cols.appendChild(kindColumn('INBOX', 'inbox', inbox, { assign: true }, 'INBOX は空です'));
+    root.appendChild(cols);
+
+  } else {
+    /* すべて: 未完了全部をタスク種別でグループ（yet ビュー）。並びは KIND_ORDER と揃える */
+    KIND_ORDER.forEach(function (kind) {
+      var items = DUMMY_TASKS.filter(function (t) { return isOpen(t) && (t.kind || null) === kind; });
+      if (!items.length) return;
+      var ki = KIND_LABEL[kind];
+      root.appendChild(taskGroup(ki ? ki.label : '未分類', items, null, { showDate: true, kind: true }));
+    });
+  }
+}
+

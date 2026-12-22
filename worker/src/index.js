@@ -404,15 +404,32 @@ async function addReqResult_(env, r) {
 const AI_NAMES = ['ブキヤさん', 'ジーティーくん', 'ポストちゃん', 'ラボくん', 'こよみさん', 'スライドくん', 'ミチルベさん', 'たよりくん', 'こころさん', 'こばんくん', 'もぐもぐさん', 'アンテナくん', 'こだまさん', 'うでまる'];
 /* ---- まとめる（承認カード。2026-12-22） ---- */
 const MERGE_BLOCKS_ = new Set(['paragraph', 'bulleted_list_item', 'numbered_list_item', 'heading_1', 'heading_2', 'heading_3', 'quote']);
-function isHintBlock_(b) { return /^まとめ先候補\s*[:：]/.test(plain_((b[b.type] || {}).rich_text || []).trim()); }
+/* 1つのブロックに改行で何行も入っていることがあるので、行ごとに見る */
+function blockLines_(b) {
+  const out = [{ text: '', links: '' }];
+  for (const x of (b[b.type] || {}).rich_text || []) {
+    String(x.plain_text || '').split('\n').forEach((part, i) => {
+      if (i) out.push({ text: '', links: '' });
+      const line = out[out.length - 1];
+      line.text += part;
+      if (x.href) line.links += ' ' + x.href;
+    });
+  }
+  return out;
+}
+function isHintLine_(line) { return /^\s*まとめ先候補\s*[:：]/.test(line.text); }
+/* 「まとめ先候補」の行だけを除いた本文（同じブロックのほかの行は残す） */
+function textNoHint_(b) { return blockLines_(b).filter(l => !isHintLine_(l)).map(l => l.text).join('\n'); }
 /* 「まとめ先候補: <NotionのURL>」のページID。無ければ null */
 function hintIdOf_(blocks) {
-  const b = blocks.find(isHintBlock_);
-  if (!b) return null;
-  const rt = b[b.type].rich_text || [];
-  const s = rt.map(x => (x.href || '') + ' ' + (x.plain_text || '')).join(' ');
-  const ids = s.replace(/[?#]\S*/g, '').match(/[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/gi);
-  return ids ? ids[0].replace(/-/g, '') : null;
+  for (const b of blocks) {
+    const line = blockLines_(b).find(isHintLine_);
+    if (!line) continue;
+    const s = line.links + ' ' + line.text;
+    const ids = s.replace(/[?#]\S*/g, '').match(/[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/gi);
+    return ids ? ids[0].replace(/-/g, '') : null;
+  }
+  return null;
 }
 /* まとめる先にできない理由。できるなら '' */
 function mergeBlocker_(db, newId, dst) {
@@ -1439,10 +1456,7 @@ function createApi(env) {
         let blocks = [];
         try { blocks = await listChildren_(pg.id); } catch (e) { return { lines: [], pairs: [], hintId: null }; }
         const hintId = hintIdOf_(blocks);
-        const items = blocks.filter(b => !isHintBlock_(b)).map(b => {
-          const d = b[b.type] || {};
-          return { id: b.id, created: b.created_time, text: plain_(d.rich_text || []).trim() };
-        }).filter(x => x.text);
+        const items = blocks.map(b => ({ id: b.id, created: b.created_time, text: textNoHint_(b).trim() })).filter(x => x.text);
         const lines = [];
         const pairs = [];
         let src = -1;
@@ -1569,11 +1583,11 @@ function createApi(env) {
       const setDeadline = has_('setDeadline') && db === 'task' ? checkYmd_(opts.setDeadline) : null;
       if (db === 'nagi' && setDate === '') throw new Error('予定の日付は空にできません');
 
-      const blocks = (await listChildren_(newId)).filter(b => !isHintBlock_(b));
+      const blocks = await listChildren_(newId);
       const texts = [];
       for (const b of blocks) {
         if (b.has_children || !MERGE_BLOCKS_.has(b.type)) throw new Error('中身に移せないもの（画像や表など）があるので、まとめませんでした');
-        const t = plain_((b[b.type] || {}).rich_text || []);
+        const t = textNoHint_(b);
         if (t.trim()) texts.push(t);
       }
       const mark = '番号 ' + String(newId).replace(/-/g, '').slice(-12);

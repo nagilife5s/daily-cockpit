@@ -151,7 +151,7 @@
 
   /* ---- 本文。出典と録音の行は見せない（Notion には残る） ---- */
   function shown(lines) {
-    return (lines || []).filter(function (t) { return !/^\s*(出典|録音\s*[:：])/.test(t); })
+    return (lines || []).join('\n').split('\n').filter(function (t) { return !/^\s*(出典|録音\s*[:：])/.test(t); })
       .map(function (t) { return String(t).replace(/^（録音より[^）]*）\s*/, ''); }).filter(Boolean);
   }
   function addedLines(a) {

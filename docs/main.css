@@ -1549,3 +1549,6 @@
   }
 }
 
+  /* 「新しい版があります」（2026-12-23）。ふつうのお知らせ（.toast）の上に重ねない */
+  .toast.newver { bottom: 90px; z-index: 135; white-space: nowrap; }
+  @media (max-width: 700px) { .toast.newver { bottom: calc(160px + env(safe-area-inset-bottom, 0)); } }

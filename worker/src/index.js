@@ -74,7 +74,7 @@ const PUBLIC_FNS = [
   'getDocs', 'searchDocs', 'updateDoc', 'getDocsHome', 'getDocsByKind', 'getDocBody', 'getJournalMonth',
   'updateTask', 'updateOrders', 'updateTasks', 'createTask', 'deleteTask',
   'updateJournalDay',
-  'getChecks', 'checkAck', 'checkTrash', 'checkUndoSupplement', 'checkAnswerYobina', 'checkAnswerTeian', 'checkAccess'
+  'getChecks', 'checkAck', 'checkMerge', 'checkTrash', 'checkUndoSupplement', 'checkAnswerYobina', 'checkAnswerTeian', 'checkAccess'
 ];
 
 /* ==========================================================================
@@ -402,6 +402,68 @@ async function addReqResult_(env, r) {
   await env.AINOW.put('reqs', JSON.stringify(list.slice(-20)));
 }
 const AI_NAMES = ['ブキヤさん', 'ジーティーくん', 'ポストちゃん', 'ラボくん', 'こよみさん', 'スライドくん', 'ミチルベさん', 'たよりくん', 'こころさん', 'こばんくん', 'もぐもぐさん', 'アンテナくん', 'こだまさん', 'うでまる'];
+/* ---- まとめる（承認カード。2026-12-22） ---- */
+const MERGE_BLOCKS_ = new Set(['paragraph', 'bulleted_list_item', 'numbered_list_item', 'heading_1', 'heading_2', 'heading_3', 'quote']);
+function isHintBlock_(b) { return /^まとめ先候補\s*[:：]/.test(plain_((b[b.type] || {}).rich_text || []).trim()); }
+/* 「まとめ先候補: <NotionのURL>」のページID。無ければ null */
+function hintIdOf_(blocks) {
+  const b = blocks.find(isHintBlock_);
+  if (!b) return null;
+  const rt = b[b.type].rich_text || [];
+  const s = rt.map(x => (x.href || '') + ' ' + (x.plain_text || '')).join(' ');
+  const ids = s.replace(/[?#]\S*/g, '').match(/[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/gi);
+  return ids ? ids[0].replace(/-/g, '') : null;
+}
+/* まとめる先にできない理由。できるなら '' */
+function mergeBlocker_(db, newId, dst) {
+  const N = x => String(x || '').replace(/-/g, '').toLowerCase();
+  const p = dst.properties || {};
+  if (N(dst.id) === N(newId)) return '同じページです';
+  if (dst.archived || dst.in_trash) return 'まとめる先は、もうありません';
+  if (db === 'task' && propSelect_(p['担当']) === 'AI') return 'AIが担当のタスクには、まとめません';
+  if (db === 'task' && propStatus_(p['status']) === 'Done') return '終わったタスクには、まとめません';
+  return '';
+}
+/* 画面で選び直した日付。'' と null は「日付なし」 */
+function checkYmd_(v) {
+  if (v === null || v === '') return '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v)) || addDays_(String(v), 0) !== String(v)) throw new Error('日付の形が違います: ' + v);
+  return String(v);
+}
+/* 予定の日だけを動かす。時刻と長さ（終わりの日時）はそのまま */
+function shiftDate_(date, ymd) {
+  const from = toJst_(date.start).date;
+  const days = Math.round((Date.parse(ymd) - Date.parse(from)) / 86400000);
+  const move = v => {
+    if (String(v).length <= 10) return addDays_(v, days);
+    const t = toJst_(new Date(Date.parse(v) + days * 86400000).toISOString());
+    return jstIso_(t.date, t.time);
+  };
+  const out = { start: move(date.start) };
+  if (date.end) out.end = move(date.end);
+  return out;
+}
+/* prop の日付を ymd にする書き込み。同じ日なら null（時刻を消さないため書かない） */
+function dateChange_(db, prop, cur, ymd) {
+  if (!ymd) {
+    if (db !== 'task') throw new Error('予定の日付は空にできません');
+    return cur ? { date: null } : null;
+  }
+  if (cur && toJst_(cur.start).date === ymd) return null;
+  return { date: db === 'task' || !cur ? { start: ymd } : shiftDate_(cur, ymd) };
+}
+
+/* まとめ先や近い日の予定を、画面に渡す形にする */
+function briefOf_(db, pg) {
+  const p = pg.properties || {};
+  if (db === 'task') {
+    const t = mapTask_(pg);
+    return { id: t.id, name: t.name, date: t.date, time: t.time, deadline: t.deadline, status: t.status, assignee: t.assignee, projectIds: t.projectIds };
+  }
+  const d = toJst_(propDateRaw_(p['日付']));
+  return { id: pg.id, name: propTitle_(p['Name']), date: d ? d.date : null, time: d ? d.time : null, created: pg.created_time };
+}
+
 function mapTask_(pg) {
   const p = pg.properties || {};
   const d = toJst_(propDateRaw_(p['実施予定日']));
@@ -1375,8 +1437,9 @@ function createApi(env) {
       /* 本文から「出典」「録音より」の行を拾う（並列。1ページ100ブロックまで） */
       async function bodyOf(pg) {
         let blocks = [];
-        try { blocks = await listChildren_(pg.id); } catch (e) { return { lines: [], pairs: [] }; }
-        const items = blocks.map(b => {
+        try { blocks = await listChildren_(pg.id); } catch (e) { return { lines: [], pairs: [], hintId: null }; }
+        const hintId = hintIdOf_(blocks);
+        const items = blocks.filter(b => !isHintBlock_(b)).map(b => {
           const d = b[b.type] || {};
           return { id: b.id, created: b.created_time, text: plain_(d.rich_text || []).trim() };
         }).filter(x => x.text);
@@ -1396,7 +1459,7 @@ function createApi(env) {
           }
           if (src >= 0 && lines.length < 12) lines.push(x.text);
         });
-        return { lines: lines.slice(0, 12), pairs };
+        return { lines: lines.slice(0, 12), pairs, hintId };
       }
       function kubunOf(pg) {
         const v = propSelect_((pg.properties || {})['AI区分']);
@@ -1416,7 +1479,8 @@ function createApi(env) {
         if (k === 'task') {
           const d = toJst_(propDateRaw_(p['実施予定日'])), dl = toJst_(propDateRaw_(p['期限']));
           return Object.assign(base, { name: propTitle_(p['名前']), status: propStatus_(p['status']),
-            date: d ? d.date : null, deadline: dl ? dl.date : null, projectIds: propRelation_(p['PROJECT']) });
+            date: d ? d.date : null, deadline: dl ? dl.date : null, projectIds: propRelation_(p['PROJECT']),
+            content: propText_(p['タスク内容']) });
         }
         const d = toJst_(propDateRaw_(p['日付']));
         return Object.assign(base, { name: propTitle_(p['Name']), date: d ? d.date : null, time: d ? d.time : null,
@@ -1436,18 +1500,145 @@ function createApi(env) {
                  date: (propDateRaw_(p['提案日']) || '').slice(0, 10),
                  approved: propCheckbox_(p['承認']), rejected: propCheckbox_(p['却下']) };
       });
-      return { ai, yobina, teian, at: Date.now() };
+      /* 「まとめ先候補: <URL>」の行があれば、その先を読んで渡す（まとめ先にできないものは渡さない） */
+      await Promise.all(ai.map(async (a, i) => {
+        const hid = bodies[i].hintId;
+        if (!hid || a.kubun !== '新規') return;
+        try {
+          const pg = await fetchPageOf_(hid, a.db, 'まとめ先');
+          if (mergeBlocker_(a.db, a.id, pg)) return;
+          a.hint = briefOf_(a.db, pg);
+        } catch (e) { /* 読めなければ名前の近さで探す */ }
+      }));
+      /* 予定の「似たもの」は、前後1日の予定から画面が探す */
+      let nearby = [];
+      const evDates = ai.filter(a => a.db === 'nagi' && a.date).map(a => a.date).sort();
+      if (evDates.length) {
+        try {
+          nearby = (await queryAll_('nagi', { filter: dateRange_('日付', addDays_(evDates[0], -1), addDays_(evDates[evDates.length - 1], 2)) }, 200))
+            .map(pg => briefOf_('nagi', pg));
+        } catch (e) { /* 出せなければ「似たもの」を出さないだけ */ }
+      }
+      return { ai, yobina, teian, events: nearby, at: Date.now() };
     },
 
-    /* OK: AI追加 のチェックを外す（内容はそのまま）。items = [{db:'task'|'nagi', id}] */
+    /* OK: AI追加 のチェックを外す。items = [{db:'task'|'nagi', id, projectId?, date?, deadline?}]
+       date / deadline は画面で選び直したときだけ入る（同じ書き込みで保存する） */
     async checkAck(items) {
       items = (items || []).slice(0, 100);
       for (const it of items) {
         if (it.db !== 'task' && it.db !== 'nagi') throw new Error('対象外のDBです: ' + it.db);
-        await fetchPageOf_(it.id, it.db, it.db === 'task' ? 'DB_TASK のページ' : 'ナギレンダーのページ');
-        await patchPage_(it.id, { properties: { 'AI追加': { checkbox: false } } }, 'OK の保存に失敗しました');
+        const pg = await fetchPageOf_(it.id, it.db, it.db === 'task' ? 'DB_TASK のページ' : 'ナギレンダーのページ');
+        const props = { 'AI追加': { checkbox: false } };
+        if (it.db === 'task' && it.projectId && !propRelation_((pg.properties || {})['PROJECT']).length) {
+          await fetchPageOf_(it.projectId, 'project', 'DB_PROJECT のページ');
+          props['PROJECT'] = { relation: [{ id: it.projectId }] };
+        }
+        const day = (key, prop) => {
+          if (!Object.prototype.hasOwnProperty.call(it, key)) return;
+          const v = dateChange_(it.db, prop, ((pg.properties || {})[prop] || {}).date, checkYmd_(it[key]));
+          if (v) props[prop] = v;
+        };
+        if (it.db === 'task') { day('date', '実施予定日'); day('deadline', '期限'); }
+        else day('date', '日付');
+        await patchPage_(it.id, { properties: props }, 'OK の保存に失敗しました');
       }
       return { ok: true, n: items.length };
+    },
+
+    /* 1つにまとめる（2026-12-22）。新しい方（AI追加）の中身を前からある方の本文の末尾に足し、
+       空いている日付・期限・プロジェクトだけを埋め、最後に新しい方をゴミ箱へ。
+       順番: ①両方を読んで断る条件を確かめる ②本文に足す ③足せたか読み直す ④空欄を埋める ⑤ゴミ箱へ。
+       途中で失敗したら何も消さない。やり直しても、同じ中身は2回足さない。
+       opts = { date: 'old'|'new', deadline: 'old'|'new', setDate?, setDeadline?, projectId }
+       … 'new' を選んだ項目と、画面で選び直した日付（setDate / setDeadline）は書き換える */
+    async checkMerge(db, newId, targetId, opts) {
+      if (db !== 'task' && db !== 'nagi') throw new Error('対象外のDBです: ' + db);
+      opts = opts || {};
+      const label = db === 'task' ? 'DB_TASK のページ' : 'ナギレンダーのページ';
+      const src = await fetchPageOf_(newId, db, label);
+      const dst = await fetchPageOf_(targetId, db, label);
+      const sp = src.properties || {}, dp = dst.properties || {};
+      if (src.archived || src.in_trash) throw new Error('新しい方は、もうありません');
+      if (!propCheckbox_(sp['AI追加'])) throw new Error('確認済みのものは、まとめて消せません');
+      const why = mergeBlocker_(db, newId, dst);
+      if (why) throw new Error(why);
+      /* 選び直した日付は、何か書く前に確かめる */
+      const has_ = k => Object.prototype.hasOwnProperty.call(opts, k);
+      const setDate = has_('setDate') ? checkYmd_(opts.setDate) : null;
+      const setDeadline = has_('setDeadline') && db === 'task' ? checkYmd_(opts.setDeadline) : null;
+      if (db === 'nagi' && setDate === '') throw new Error('予定の日付は空にできません');
+
+      const blocks = (await listChildren_(newId)).filter(b => !isHintBlock_(b));
+      const texts = [];
+      for (const b of blocks) {
+        if (b.has_children || !MERGE_BLOCKS_.has(b.type)) throw new Error('中身に移せないもの（画像や表など）があるので、まとめませんでした');
+        const t = plain_((b[b.type] || {}).rich_text || []);
+        if (t.trim()) texts.push(t);
+      }
+      const mark = '番号 ' + String(newId).replace(/-/g, '').slice(-12);
+      const extra = db === 'task'
+        ? [propText_(sp['タスク内容']), sp['URL'] && sp['URL'].url]
+        : [propText_(sp['概要']), propText_(sp['詳細メモ'])];
+      const name = propTitle_(sp[db === 'task' ? '名前' : 'Name']);
+      const jst = new Date(Date.now() + 9 * 3600000);
+      const lines = ['まとめた内容（' + (jst.getUTCMonth() + 1) + '/' + jst.getUTCDate() + '・元の名前：' + name + '・' + mark + '）']
+        .concat(extra.filter(Boolean), texts);
+      if (lines.length > 100) throw new Error('本文が長いので、まとめませんでした');
+
+      const has = async () => (await listChildren_(targetId)).map(b => plain_((b[b.type] || {}).rich_text || []));
+      let now = await has();
+      if (!now.some(t => t.indexOf(mark) >= 0)) {
+        const children = lines.map(t => {
+          const parts = [];
+          for (let i = 0; i < t.length; i += 1900) parts.push({ type: 'text', text: { content: t.slice(i, i + 1900) } });
+          return { object: 'block', type: 'paragraph', paragraph: { rich_text: parts } };
+        });
+        const r = await request_('https://api.notion.com/v1/blocks/' + targetId + '/children', 'patch', { children }, '2022-06-28');
+        if (!r.ok) throw new Error('前の方への書き足しに失敗しました (' + r.code + ')。何も消していません');
+        now = await has();
+      }
+      const at = now.findIndex(t => t.indexOf(mark) >= 0);
+      if (at < 0 || !lines.slice(1).every(l => now.slice(at + 1).indexOf(l) >= 0)) {
+        throw new Error('書き足せたことを確かめられないので、新しい方は残しました');
+      }
+
+      const props = {};
+      const move = (prop, choice) => {
+        const from = sp[prop] && sp[prop].date, to = dp[prop] && dp[prop].date;
+        if (from && (!to || choice === 'new')) props[prop] = { date: from };
+      };
+      if (db === 'task') {
+        move('実施予定日', opts.date);
+        move('期限', opts.deadline);
+        if (!propText_(dp['タスク内容']) && propText_(sp['タスク内容'])) props['タスク内容'] = { rich_text: sp['タスク内容'].rich_text.map(x => ({ type: 'text', text: { content: x.plain_text } })) };
+        if (!propRelation_(dp['PROJECT']).length) {
+          let ids = propRelation_(sp['PROJECT']);
+          if (opts.projectId) { await fetchPageOf_(opts.projectId, 'project', 'DB_PROJECT のページ'); ids = [opts.projectId]; }
+          if (ids.length) props['PROJECT'] = { relation: ids.map(id => ({ id })) };
+        }
+      } else {
+        move('日付', opts.date);
+        const periods = propMulti_(sp['時限']);
+        if (periods.length && (opts.date === 'new' || !propMulti_(dp['時限']).length)) props['時限'] = { multi_select: periods.map(n => ({ name: n })) };
+        if (!propText_(dp['概要']) && propText_(sp['概要'])) props['概要'] = { rich_text: [{ type: 'text', text: { content: propText_(sp['概要']).slice(0, 2000) } }] };
+      }
+      /* 画面で選び直した日付は、上の選び方より優先する。予定は時刻と長さを残して日だけ動かす */
+      const pickDay = (prop, ymd) => {
+        if (ymd === null) return;
+        const old = dp[prop] && dp[prop].date;
+        const base = props[prop] ? props[prop].date : old;
+        delete props[prop];
+        if (!ymd) { if (old) props[prop] = { date: null }; return; }
+        const v = dateChange_(db, prop, base, ymd);
+        const next = v ? v.date : base;
+        if (JSON.stringify(next) !== JSON.stringify(old)) props[prop] = { date: next };
+      };
+      pickDay(db === 'task' ? '実施予定日' : '日付', setDate);
+      pickDay('期限', setDeadline);
+      if (Object.keys(props).length) await patchPage_(targetId, { properties: props }, '前の方の日付などを保存できませんでした。新しい方は残しています');
+      await patchPage_(newId, { archived: true }, '中身は移せましたが、新しい方を消せませんでした');
+      return { ok: true };
     },
 
     /* 削除: ページをゴミ箱へ（Notion で30日間は戻せる） */

@@ -2481,6 +2481,7 @@ window.__DC_BOOTED__ = true;
 var IS_GAS = (typeof google !== 'undefined' && google.script && google.script.run);
 var MOCK_TODAY = null;      // '2026-09-02' 等で「今日」を偽装（file:// 検証用）
 var MOCK_FAIL  = false;     // true で取得失敗→エラー表示を検証
+if (!IS_GAS) MOCK_TODAY = (location.search.match(/[?&]today=(\d{4}-\d\d-\d\d)/) || [])[1] || MOCK_TODAY;
 
 /* ==========================================================================
    1. 定数
@@ -2734,13 +2735,19 @@ var DUMMY_TASKS = [
   { id:'tk-30', name:'体育祭の係分担を確認する',    status:'Not Started', date:'2026-09-15', period:3, deadline:null, kind:'▶次に取るべき行動リスト', mikomi:15 },
   { id:'tk-31', name:'教材研究（電流）',            status:'Not Started', date:'2026-09-17', period:3, deadline:null, kind:'▶次に取るべき行動リスト', mikomi:40 },
   { id:'tk-32', name:'小テストの採点',              status:'Not Started', date:'2026-09-18', period:2, deadline:null, kind:'▶次に取るべき行動リスト', mikomi:30 },
-  { id:'tk-33', name:'薬品の発注メモ',              status:'Not Started', date:'2026-09-18', period:4, deadline:null, kind:'▶次に取るべき行動リスト', mikomi:10 }
+  { id:'tk-33', name:'薬品の発注メモ',              status:'Not Started', date:'2026-09-18', period:4, deadline:null, kind:'▶次に取るべき行動リスト', mikomi:10 },
+  /* 承認カードの見本（2026-12-22）。似たタスク・日付の食い違い・プロジェクトの案 */
+  { id:'tk-40', name:'引越｜ガスの開栓を予約する',  status:'Not Started', date:null, period:null, deadline:null, kind:'▶次に取るべき行動リスト', projectIds:['pj-04'] },
+  { id:'tk-41', name:'卒｜記念品の注文',            status:'Not Started', date:addDays(jstTodayString(), 3), period:null, deadline:null, kind:'▶次に取るべき行動リスト', projectIds:['pj-05'] },
+  { id:'tk-42', name:'引越し業者の見積もりを複数取る', status:'Not Started', date:addDays(jstTodayString(), 1), period:null, deadline:null, kind:'▶次に取るべき行動リスト', projectIds:['pj-04'] }
 ];
 if (IS_GAS) DUMMY_TASKS = [];   /* 実機ではダミーを出さない（週 payload の allTasks が来るまで空） */
 
 /* DB_PROJECT のダミー（プロジェクトタブ用）。配下タスクは DUMMY_TASKS の
    projectIds から引く（GAS でも同じ経路。getWeek の allTasks に同梱される） */
 var DUMMY_PROJECTS = [
+  { id:'pj-04', name:'引っ越し', kind:'プライベート', status:'In Progress', importance:'⭐⭐⭐', url:'https://www.notion.so/', periodStart:null, periodEnd:null, goal:'', plan:'', naiyo:'' },
+  { id:'pj-05', name:'卒業アルバム', kind:'仕事', status:'In Progress', importance:'⭐⭐⭐', url:'https://www.notion.so/', periodStart:null, periodEnd:null, goal:'', plan:'', naiyo:'' },
   { id:'pj-01', name:'職場体験の運営', kind:'仕事', status:'In Progress', importance:'⭐⭐⭐⭐',
     url:'https://www.notion.so/', periodStart:'2026-08-20', periodEnd:'2026-10-15',
     goal:'2年生全員が3日間の体験を無事故で終える', plan:'1. 事業所確定 → 2. 依頼状送付 → 3. 事前指導 → 4. 実施',
@@ -2850,6 +2857,8 @@ function jstTodayString() {
   return (jstTodayString._f || (jstTodayString._f = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }))).format(new Date());
 }
 function jstNowMinutes() {
+  var at = !IS_GAS && location.search.match(/[?&]at=(\d\d?):(\d\d)/);   /* 見本だけ */
+  if (at) return (+at[1]) * 60 + (+at[2]);
   var p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', hour12: false })
     .format(new Date()).split(':');
   return (+p[0]) * 60 + (+p[1]);
@@ -2884,13 +2893,18 @@ function dayIndexOf(ymd) { var dw = dowOf(ymd); return dw >= 1 && dw <= 5 ? dw -
    ========================================================================== */
 var DUMMY_CHECKS = {
   ai: [
-    { id: 'm1', db: 'task', url: '#', created: '2026-11-11T10:58:45Z', kubun: '新規', guessed: false, name: '校｜封筒の提出物を回収する', status: 'Not Started', projectIds: [], date: '2026-11-25', deadline: '2026-11-25',
-      lines: ['出典: 文字起こしログ（2026-11-10）朝の会', '保護者に書いてもらう封筒。11/25締切。'], pairs: [] },
-    { id: 'm2', db: 'task', url: '#', created: '2026-11-08T08:50:00Z', kubun: '補足', guessed: true, name: '進｜面接練習の日程を決める', status: 'Not Started', date: '2026-11-12', deadline: null,
-      lines: [], pairs: [{ ids: ['b1', 'b2'], created: '2026-11-11T09:29:00Z', source: '出典: 文字起こしログ（2026-11-11）09:12', text: '（録音より 11/11 9:12）木曜の放課後で調整したい' }] },
-    { id: 'm3', db: 'nagi', url: '#', created: '2026-11-11T07:29:00Z', kubun: '新規', guessed: false, name: '学年会', date: '2026-11-13', time: '15:40', shubetsu: '学校行事', periods: ['放課後'], summary: '',
-      lines: ['出典: 文字起こしログ（2026-11-11）職員打ち合わせ 8:20'], pairs: [] }
+    { id: 'm1', db: 'task', url: '#', created: new Date(Date.now() - 1 * 86400000).toISOString(), kubun: '新規', guessed: false, name: '引越｜新居のネットの手段を決める', status: 'Not Started', projectIds: [], date: addDays(jstTodayString(), 1), deadline: null,
+      content: 'やること：新居で使うネット回線を決める\n終わり：申し込みができた', lines: ['出典: 文字起こしログ（架空）19:05'], pairs: [] },
+    { id: 'm2', db: 'nagi', url: '#', created: new Date(Date.now() - 1 * 86400000).toISOString(), kubun: '新規', guessed: false, name: '部活動の顧問会', date: addDays(jstTodayString(), 2), time: '16:00', shubetsu: '学校行事', periods: ['放課後'], summary: '会議室。1月の大会の打ち合わせ',
+      lines: ['出典: 文字起こしログ（架空）8:20'], pairs: [] },
+    { id: 'm3', db: 'task', url: '#', created: new Date(Date.now() - 5 * 86400000).toISOString(), kubun: '補足', guessed: false, name: '卒アル｜校正して直す', status: 'Not Started', projectIds: ['pj-05'], date: addDays(jstTodayString(), 2), deadline: null,
+      lines: [], pairs: [{ ids: ['b1', 'b2'], created: new Date(Date.now() - 1 * 86400000).toISOString(), source: '出典: 文字起こしログ（架空）16:02', text: '（録音より）締切が金曜に早まった' }] },
+    { id: 'm4', db: 'task', url: '#', created: new Date(Date.now() - 1 * 86400000).toISOString(), kubun: '新規', guessed: false, name: '卒｜記念品を業者に注文する', status: 'Not Started', projectIds: [], date: addDays(jstTodayString(), 3), deadline: null,
+      content: 'やること：人数分に予備を2つ足して注文する\n終わり：注文が済んだ', lines: ['出典: 文字起こしログ（架空）12:10'], pairs: [] },
+    { id: 'm5', db: 'task', url: '#', created: new Date(Date.now() - 1 * 86400000).toISOString(), kubun: '新規', guessed: false, name: '引越｜引越し業者の見積もりを取る', status: 'Not Started', projectIds: [], date: addDays(jstTodayString(), 3), deadline: null,
+      content: 'やること：もう1社にも見積もりを頼む\n終わり：2社の金額がそろった', lines: ['出典: 文字起こしログ（架空）19:20'], pairs: [] }
   ],
+  events: [],
   yobina: [{ id: 'y1', url: '#', word: 'ほしみね', context: '「ほしみね先生に封筒を出して」', candidates: '星峰、星嶺', answer: '', sources: [], date: '2026-11-11' }],
   teian: [{ id: 't1', url: '#', title: '「水圧」を用語集に追加', kind: '用語集', body: '「すいあつ」が「水温」に誤変換される', sources: [], date: '2026-11-11', approved: false, rejected: false },
           { id: 't2', url: '#', title: '部活の時間の書き方', kind: 'その他', body: '練習試合の会場が決まっていません。分かったら教えてください', sources: [], date: '2026-11-10', approved: false, rejected: false }]
@@ -9946,5 +9960,6 @@ injectIcons();
 window.addEventListener('pagehide', saveWeekCache);
 loadWeek(mondayOf(MOCK_TODAY || jstTodayString()), { cache: true });   /* 前回の週があれば即表示して裏で最新に（2026-12-08） */
 </script>
+<script src="approve.js?v=20261222d"></script>
 </body>
 </html>

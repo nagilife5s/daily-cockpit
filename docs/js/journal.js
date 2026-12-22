@@ -407,6 +407,7 @@ function refresh() {
   });
   $('#banner-quote').textContent = (state.week && state.week.kokoroe) || '';
 
+  if (window.Gantt && state.mode !== 'project') Gantt.close();   /* タイムラインの小窓は持ち越さない */
   if (state.mode === 'today') { renderTodayTab(); return; }
   if (state.mode === 'science') { renderScienceTab(); return; }
   if (state.mode === 'project') { renderProjectTab(); return; }

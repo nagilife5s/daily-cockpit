@@ -481,6 +481,16 @@ function briefOf_(db, pg) {
   return { id: pg.id, name: propTitle_(p['Name']), date: d ? d.date : null, time: d ? d.time : null, created: pg.created_time };
 }
 
+/* 期間の最後の日（その日を含む）。日本時間の0時ちょうどに終わる物は前の日まで */
+function endDay_(prop, start) {
+  const raw = prop && prop.date && prop.date.end;
+  if (!raw || !start) return null;
+  const e = toJst_(raw);
+  let day = e.date;
+  if (e.time === '0:00' || e.time === '00:00') day = addDays_(day, -1);
+  return day > start.date ? day : null;
+}
+
 function mapTask_(pg) {
   const p = pg.properties || {};
   const d = toJst_(propDateRaw_(p['実施予定日']));
@@ -504,6 +514,7 @@ function mapTask_(pg) {
     name: propTitle_(p['名前']),
     status,
     date: d ? d.date : null,
+    dateEnd: endDay_(p['実施予定日'], d),   /* 期間のあるタスクの最後の日（タイムライン。1日だけなら null） */
     period,
     time: d && d.time ? d.time : null,   /* 校時に限らず、置いた時刻（7:00 など）をそのまま返す */
     deadline: deadline ? deadline.date : null,
@@ -1103,6 +1114,7 @@ function createApi(env) {
           id: pg.id,
           url: pg.url || null,
           name: propTitle_(p['名前']),
+          icon: (pg.icon && pg.icon.emoji) || '',
           kind: propSelect_(p['種類']),
           parentIds: propRelation_(p['親プロジェクト']),
           created: pg.created_time ? String(pg.created_time).slice(0, 10) : null,
@@ -1121,7 +1133,7 @@ function createApi(env) {
       linked.map(mapTask_).forEach(t => (t.projectIds || []).forEach(pid => {
         const s = stat[pid] || (stat[pid] = { total: 0, done: 0, next: null });
         s.total++;
-        if (t.status === 'Done') { s.done++; return; }
+        if (t.status === 'Done') { s.done++; if (t.doneDate && t.doneDate > (s.lastDone || '')) s.lastDone = t.doneDate; return; }
         /* 次にやること: 実施予定日がいちばん近い未完了（日付なしは最後） */
         const key = t.date || '9999-99-99';
         if (!s.next || key < (s.next.date || '9999-99-99')) s.next = { id: t.id, name: t.name, date: t.date };

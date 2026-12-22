@@ -1,0 +1,248 @@
+/* プロジェクトのタイムライン（js/gantt.js）。色はコックピットの変数から作る（白の直書きはしない）。仕事＝青、家＝緑。赤は本当の期限だけ、3日以内は黄 */
+.g-root{
+  --tx:var(--ink,#1c2733);--sub:color-mix(in srgb,var(--tx) 76%,var(--card,#f8fbfe));
+  --surf:var(--card,#f8fbfe);--edge:var(--line,rgba(60,90,125,.26));
+  --work:var(--c-events,#2a78aa);--homec:var(--g-1,#5e9444);--evc:var(--c-roster,#7660b4);
+  --sat:color-mix(in srgb,#1f62c4 74%,var(--tx));--sun:color-mix(in srgb,#c22f3f 76%,var(--tx));
+  --red:#b3243d;--redbg:color-mix(in srgb,#d03a52 16%,var(--surf));--redtx:color-mix(in srgb,#b3243d 70%,var(--tx));
+  --yel:#f2c230;--yelbg:color-mix(in srgb,#f2c230 30%,var(--surf));--yeltx:color-mix(in srgb,#8a6200 60%,var(--tx));
+  --lw:272px;font-size:13px;color:var(--tx)}
+.g-root .work{--c:var(--work)}.g-root .home{--c:var(--homec)}
+.g-root button,.g-root select,.g-root input{font:inherit;color:inherit}
+.g-root button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.g-root button:disabled{opacity:.4;cursor:default}
+.g-root button:focus-visible{outline:2px solid var(--tx);outline-offset:1px}
+.g-root .gi{display:inline-flex;flex:none;width:13px;height:13px}.g-root .gi svg{width:100%;height:100%}
+.g-root .gi.evc{color:var(--evc)}
+.g-sp{flex:1}
+.g-ic{margin-right:4px}
+.g-card{background:var(--surf);border:1px solid var(--edge);border-radius:10px;box-shadow:var(--shadow,0 10px 28px -14px rgba(40,70,110,.45))}
+.g-h{display:flex;align-items:center;gap:8px;font-family:var(--font-brush,system-ui);font-size:12px;font-weight:700;letter-spacing:.2em;margin:0 0 6px}
+.g-h em{font-style:normal;letter-spacing:0;color:var(--sub)}.g-h>i{flex:1;height:1px;background:var(--edge)}
+.g-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px}
+.g-root .seg{width:auto;border-radius:8px;background:color-mix(in srgb,var(--tx) 8%,var(--surf));padding:2px}
+.g-root .seg button{border:0;background:transparent;border-radius:6px;padding:0 11px;min-height:30px;font-size:12px;font-weight:700;color:var(--sub)}
+.g-root .seg button[aria-pressed="true"]{background:var(--surf);color:var(--tx);box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.g-btn,.g-flag{border:1px solid var(--edge);background:var(--surf);border-radius:8px;min-height:32px;padding:0 10px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:5px;justify-content:center}
+.g-btn:hover,.g-flag:hover{background:color-mix(in srgb,var(--tx) 8%,var(--surf))}
+.g-root .g-btn.on,.g-root .g-flag.on{background:var(--tx);border-color:var(--tx);color:var(--surf)}
+.g-root button:active{transform:translateY(1px)}
+.g-flags{display:flex;gap:4px}
+.g-root .g-flag.hot{color:var(--redtx)}.g-root .g-flag.stuck{color:var(--sub)}.g-root .g-flag.on{color:var(--surf)}
+.g-nav{display:flex;gap:3px}.g-range{display:flex;gap:8px;margin-left:auto}
+
+/* 印：赤＝期限が今日か過ぎた、黄＝3日以内、ほかは灰 */
+.bd{display:inline-flex;align-items:center;gap:3px;border-radius:999px;padding:0 7px;font-size:11px;font-weight:800;line-height:18px;white-space:nowrap;background:color-mix(in srgb,var(--tx) 9%,var(--surf));color:var(--sub);flex:none}
+.bd .gi{width:10px;height:10px}
+.g-root .bd.late{background:var(--redbg);color:var(--redtx)}
+.g-root .bd.soon{background:var(--yelbg);color:var(--yeltx)}
+.g-root .bd.none{border:1px dashed var(--sub);background:transparent}
+
+/* 今日の帯：1行 */
+.g-today{display:flex;align-items:center;gap:8px;padding:3px 8px 3px 12px;margin-bottom:8px;min-height:38px;overflow:hidden}
+.g-tl{font-family:var(--font-brush,system-ui);letter-spacing:.2em;font-size:12px}.g-today em{font-style:normal;font-weight:700;color:var(--sub);white-space:nowrap}
+.g-tchips{display:flex;gap:3px;min-width:0;overflow-x:auto}
+.g-tchip{flex:none;display:inline-flex;align-items:center;gap:3px;border:1px solid var(--edge);background:var(--surf);border-radius:999px;min-height:30px;padding:0 9px}
+.g-tchip b{font-size:12px}
+.g-none{color:var(--sub);font-size:12px}
+.g-toboard{white-space:nowrap}
+
+/* 置くモード：画面の下 */
+
+/* タイムライン */
+.g-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
+.g-wrap.with-tray{grid-template-columns:minmax(0,1fr) 224px}
+.g-grid{position:relative;padding:0}
+.g-cols{position:absolute;left:var(--lw);right:0;top:0;bottom:0;pointer-events:none;overflow:hidden;border-radius:0 10px 10px 0}
+.g-col{position:absolute;top:0;bottom:0;border-left:1px solid color-mix(in srgb,var(--tx) 8%,transparent)}
+.g-col.wk{border-left-color:color-mix(in srgb,var(--tx) 26%,transparent)}
+.g-col.past{background:color-mix(in srgb,var(--tx) 6%,transparent)}
+.g-col.sat{background:color-mix(in srgb,#2f6fd0 9%,transparent)}.g-col.sun{background:color-mix(in srgb,#d04646 8%,transparent)}
+.g-col.today{background:color-mix(in srgb,var(--gold,#b58b3c) 18%,transparent);box-shadow:inset 2px 0 var(--gold,#b58b3c)}
+.g-col.drop{background:color-mix(in srgb,var(--work) 28%,transparent);box-shadow:inset 0 0 0 1px var(--work)}
+.g-row{display:grid;grid-template-columns:var(--lw) minmax(0,1fr);position:relative}
+.g-head{position:sticky;top:0;z-index:12;background:var(--surf);background:linear-gradient(var(--surf),var(--surf)),var(--paper,#dce8f2);border-bottom:1px solid var(--edge);border-radius:10px 10px 0 0}
+.g-track{position:relative;min-width:0}
+.g-lab{display:flex;align-items:center;gap:6px;padding:0 8px 0 10px;min-width:0}
+.g-htitle{font-family:var(--font-brush,system-ui);letter-spacing:.2em;font-weight:700;font-size:12px}
+.days .g-track{height:36px}
+.g-root .g-dh{position:absolute;top:0;bottom:0;border:0;background:transparent;padding:0;line-height:1.15;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.g-dh small{font-size:10px;font-weight:700;white-space:nowrap}.g-dh b{font-size:12.5px;min-width:19px;border-radius:999px;line-height:18px}
+.g-root .sat{color:var(--sat)}.g-root .sun{color:var(--sun)}
+.g-root .g-dh.sat{background:color-mix(in srgb,#2f6fd0 12%,transparent)}.g-root .g-dh.sun{background:color-mix(in srgb,#d04646 10%,transparent)}
+.g-root .g-dh.today b{background:var(--tx);color:var(--surf)}
+.g-root .g-dh.drop,.g-root .g-ld.drop{background:color-mix(in srgb,var(--work) 34%,transparent)}
+.loads .g-track{height:24px}
+.g-ld{position:absolute;top:0;bottom:1px;border:0;background:transparent;padding:0;display:flex;justify-content:center;align-items:flex-end}
+.g-ld .use{width:8px;border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--tx) 30%,var(--surf))}
+.g-root .over{display:inline-block;border-radius:4px;background:var(--tx);color:var(--surf);font-size:11px;font-weight:800;line-height:16px;padding:0 3px;min-width:14px;text-align:center}
+.g-ld .over{margin-bottom:3px}
+.g-key{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--sub);font-weight:600;white-space:nowrap}
+.g-key .gi{width:11px;height:11px;margin-left:6px}.g-key .k-bar{width:16px;height:9px;border-radius:3px;border:1.5px solid var(--work)}
+.evs .g-track{height:22px}
+.g-root .g-evm{position:absolute;top:50%;transform:translateY(-50%);height:20px;border:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:center;gap:2px;color:var(--evc);min-width:0;z-index:1}
+.g-evm>span:not(.gi){font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tx)}
+.g-evm .gi{width:11px;height:11px}
+.g-evm.in{pointer-events:none}
+.g-rows{position:relative;z-index:1;padding-bottom:6px}
+.g-root .g-group{width:100%;display:flex;align-items:center;gap:7px;border:0;border-top:1px solid var(--edge);background:color-mix(in srgb,var(--tx) 6%,var(--surf));padding:0 10px;font-size:12px;text-align:left;min-height:30px;position:relative}
+.g-group em{font-style:normal;color:var(--sub);font-weight:700}
+.g-root .g-group.hot .gi{color:var(--redtx)}
+.g-group .car{width:10px;color:var(--sub)}.g-group .peek{margin-left:8px;white-space:nowrap;overflow:hidden}
+.g-row.pj{min-height:44px;border-top:1px solid color-mix(in srgb,var(--tx) 14%,transparent)}
+.g-row.pj.open{background:color-mix(in srgb,var(--tx) 5%,transparent)}
+.g-row.pj>.g-lab{padding:0 8px 0 0;gap:2px}
+.g-row.pj>.g-track{cursor:pointer}
+.g-car{flex:none;align-self:stretch;width:32px;border:0;background:transparent;color:var(--sub);padding:0}
+.g-pjbtn{flex:1;min-width:0;align-self:stretch;display:flex;flex-direction:column;justify-content:center;border:0;background:transparent;padding:0;text-align:left;line-height:1.35}
+.g-pjbtn b,.g-pjbtn small,.g-tname,.g-pn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-pjbtn b{font-size:12.5px}.g-pjbtn small{font-size:11px;color:var(--sub)}
+.g-row.task{min-height:34px}
+.g-row.task>.g-lab{padding-left:30px}
+.g-row.task.done .g-tname{color:var(--sub);text-decoration:line-through}
+.g-tname{flex:1;min-width:0;border:0;background:transparent;text-align:left;padding:0;font-size:12px;align-self:stretch;display:block;line-height:34px}
+
+/* 棒＝やる日。ふち＝予定、ぬり＝進行中、灰＝完了・持ち越し */
+.g-root .g-bar2{position:absolute;top:50%;transform:translateY(-50%);height:20px;margin:0;padding:0;box-sizing:border-box;border-radius:5px;background:color-mix(in srgb,var(--c) 14%,var(--surf));border:2px solid var(--c);color:var(--c);cursor:pointer;z-index:2;display:flex;align-items:center;justify-content:center;min-width:8px;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.g-root .g-bar2:active{transform:translateY(-50%)}
+.g-root .g-bar2.doing{background:var(--c)}
+.g-root .g-bar2.late{border-color:var(--red);background:var(--redbg)}
+.g-root .g-bar2.late.doing{background:var(--red)}
+.g-root .g-bar2.carried{border-color:color-mix(in srgb,var(--tx) 45%,var(--surf));background:color-mix(in srgb,var(--tx) 14%,var(--surf))}
+.g-root .g-bar2.done{border-color:color-mix(in srgb,var(--tx) 30%,var(--surf));background:color-mix(in srgb,var(--tx) 30%,var(--surf));color:var(--tx);cursor:pointer}
+.g-bar2 .gi{width:11px;height:11px;pointer-events:none}
+.g-root .g-bar2.mini{height:13px;border-radius:4px}
+.g-blabel{position:absolute;top:50%;transform:translateY(-50%);font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;z-index:1}
+.g-due{position:absolute;top:50%;transform:translateY(-50%);height:14px;display:flex;justify-content:flex-end;color:var(--sub);pointer-events:none;z-index:3}
+.g-root .g-due .gi{width:13px;height:13px}.g-root .g-due.late{color:var(--red)}.g-root .g-due.soon{color:#d99a00}
+.g-off{position:absolute;top:50%;transform:translateY(-50%);border:0;background:transparent;font-size:11px;font-weight:700;white-space:nowrap;padding:6px 4px;min-height:28px}
+.g-root .g-off{color:var(--sub)}.g-off.l{left:0}.g-off.r{right:0}
+.g-root .g-wk{position:absolute;top:8px;bottom:8px;margin:0;border:2px solid var(--c);background:color-mix(in srgb,var(--c) 14%,var(--surf));border-radius:6px;font-weight:800;font-size:12px;padding:0}
+.g-root .g-wk.late{border-color:var(--red)}
+
+/* 日付まだ の引き出し */
+.g-tray{position:sticky;top:8px;max-height:calc(100vh - 16px);display:flex;flex-direction:column;padding:10px}
+.g-tray.drop{outline:2px solid var(--work)}
+.g-traylist{overflow:auto;min-height:0}
+.g-trayg{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.g-trayg h3{font-size:11px;color:var(--sub);margin:0}
+.g-un{flex:none;border:1px dashed color-mix(in srgb,var(--tx) 40%,var(--surf));border-left:3px solid var(--c);background:var(--surf);border-radius:7px;padding:0 9px;min-height:32px;font-size:12px;text-align:left;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+.g-x{border:0;background:transparent;font-size:20px;line-height:1;min-width:32px;min-height:32px;padding:0}
+@media (max-width:999px){
+  .g-root{--lw:224px}
+  .g-bar .g-sp{display:none}
+  .g-wrap.with-tray{grid-template-columns:minmax(0,1fr)}
+  .g-wrap.with-tray .g-tray{position:fixed;left:8px;right:8px;bottom:8px;top:auto;height:176px;z-index:40;box-shadow:0 -8px 30px -8px rgba(0,0,0,.45)}
+  .g-wrap.with-tray .g-traylist{display:flex;gap:10px;overflow:auto hidden}
+  .g-wrap.with-tray .g-trayg{flex:none;width:236px;overflow:auto;margin:0}
+  .g-wrap.with-tray .g-grid{margin-bottom:190px}
+}
+
+
+/* 小窓 */
+.g-shade{position:fixed;inset:0;z-index:110;background:rgba(10,20,35,.34);display:flex;justify-content:flex-end;animation:gfade .15s}
+.g-sheet{position:relative;width:370px;max-width:100%;height:100%;overflow:auto;box-sizing:border-box;background:var(--surf);background:linear-gradient(var(--surf),var(--surf)),var(--paper,#dce8f2);padding:18px 18px 90px;box-shadow:-12px 0 32px -14px rgba(0,0,0,.55);animation:gin .2s ease-out;display:flex;flex-direction:column;gap:10px;outline:0}
+.g-sheet>*{flex:none}
+.g-shade.still,.g-shade.still .g-sheet{animation:none}
+.g-sheet>.g-x{position:absolute;right:8px;top:8px;font-size:24px;min-width:40px;min-height:40px}
+.g-sheet h2{font-size:16px;margin:0;padding-right:36px;line-height:1.5}.g-sheet h3{font-size:11px;color:var(--sub);letter-spacing:.08em;margin:4px 0 0}
+.g-sheet dl{display:grid;grid-template-columns:56px 1fr;gap:4px 8px;margin:0;font-size:12.5px}.g-sheet dt{color:var(--sub);font-weight:700;font-size:11px}.g-sheet dd{margin:0}
+.g-pjlink{align-self:flex-start;border:1px solid var(--c);border-radius:6px;background:transparent;font-size:12px;font-weight:700;padding:0 8px;min-height:30px;margin-right:36px}
+.g-done{flex:none;border:0;border-radius:999px;background:var(--tx);font-weight:800;min-height:44px;display:flex;align-items:center;justify-content:center;gap:6px}
+.g-root .g-done{color:var(--surf)}
+.g-phead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px}
+.g-ring{flex:none;width:30px;height:30px;border-radius:50%;background:conic-gradient(var(--work) calc(var(--r)*1%),color-mix(in srgb,var(--tx) 14%,var(--surf)) 0);display:grid;place-items:center}
+.g-ring i{width:22px;height:22px;border-radius:50%;background:var(--surf);display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:800}
+.g-facts{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center}
+.g-fact{border:1px solid var(--edge);border-radius:8px;padding:2px 0;display:flex;flex-direction:column}.g-fact small{font-size:10px;color:var(--sub)}.g-fact b{font-size:15px}
+.g-root .g-fact.over{background:var(--tx);color:var(--surf)}.g-root .g-fact.over small{color:var(--surf)}
+.g-srow{display:flex;align-items:center;gap:8px;border:1px solid var(--edge);border-radius:8px;padding:3px 8px}
+.g-srow>.tn{flex:1;min-width:0;border:0;background:transparent;text-align:left;padding:0;min-height:36px}
+.g-when{font-size:11px;color:var(--sub);font-weight:600;white-space:nowrap}
+.g-mev{align-self:flex-start;display:flex;align-items:center;gap:5px;border:1px solid var(--evc);background:var(--surf);border-radius:999px;padding:2px 10px;font-weight:600;font-size:12px}
+.g-root .g-mev .gi{color:var(--evc);width:11px;height:11px}
+@keyframes gin{from{transform:translateX(30px);opacity:.4}}@keyframes gfade{from{opacity:0}}@keyframes gup{from{transform:translateY(40px);opacity:.4}}
+
+.g-empty{text-align:center;padding:36px 16px;position:relative}.g-empty img{width:110px}.g-empty p{color:var(--sub);margin:8px 0}
+
+/* 見本の「今日」の切り替え（本体には入れない） */
+
+/* 指で使うとき：押す所は44px前後。畳んだ行の小さい棒は運ばず、行を押して開く */
+@media (pointer:coarse){
+  .g-root .seg button,.g-btn,.g-flag{min-height:40px;min-width:40px}
+  .g-tchip{min-height:36px}.g-today{min-height:46px}
+  .g-row.task{min-height:44px}.g-tname{line-height:44px}
+  .g-car{width:40px}
+  .g-root .g-group{min-height:44px}
+  .days .g-track{height:44px}.loads .g-track{height:26px}.evs .g-track{height:32px}
+  .g-root .g-evm{height:32px}
+  .g-root .g-bar2{height:28px}
+  .g-root .g-bar2.mini{height:14px;pointer-events:none}
+  .g-root .g-bar2:not(.mini):not(.done)::after{content:"";position:absolute;right:3px;top:5px;bottom:5px;width:2px;border-radius:2px;background:currentColor;opacity:.6}
+  .g-un{min-height:40px}
+  .g-srow>.tn,.g-pjlink{min-height:44px}
+}
+
+/* iPhone：表にしない */
+.g-root.phone .g-bar{gap:6px;margin-top:6px}
+.g-strip{position:sticky;top:0;z-index:25;display:flex;align-items:stretch;gap:2px;padding:3px 2px;background:var(--surf);background:linear-gradient(var(--surf),var(--surf)),var(--paper,#dce8f2)}
+.g-arrow{flex:none;width:30px;border:0;background:transparent;font-size:20px;padding:0}
+.g-week{flex:1;display:grid;grid-template-columns:repeat(7,1fr);gap:1px}
+.g-wd{border:1.5px solid transparent;background:transparent;border-radius:8px;padding:2px 0;display:flex;flex-direction:column;align-items:center;line-height:1.2;min-height:58px}
+.g-wd small{font-size:10px;font-weight:700}.g-wd b{font-size:14px;min-width:21px;border-radius:999px;text-align:center}
+.g-root .g-wd.sat{background:color-mix(in srgb,#2f6fd0 10%,transparent)}.g-root .g-wd.sun{background:color-mix(in srgb,#d04646 9%,transparent)}
+.g-wd.past{opacity:.55}
+.g-root .g-wd.today b{background:var(--tx);color:var(--surf)}
+.g-root .g-wd.sel{border-color:var(--tx)}
+.g-wd .over{margin-top:1px}
+.g-wd .use{width:14px;height:3px;border-radius:2px;margin-top:6px;background:color-mix(in srgb,var(--tx) 30%,var(--surf))}
+.g-root .g-wd.drop{background:var(--work);color:var(--surf)}
+.g-mbar{display:flex;gap:6px;margin:6px 0}
+.g-root .g-mbar .g-mtabs{display:flex;flex:1}.g-root .g-mtabs button{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;min-height:40px;padding:0 4px}
+.g-mlist{display:flex;flex-direction:column;gap:6px;padding-bottom:8px}
+.g-mday{display:flex;flex-direction:column;gap:6px;border-radius:10px}
+.g-mhead{display:flex;align-items:center;gap:6px;width:100%;min-height:44px;border:1px solid var(--edge);background:var(--surf);border-radius:10px;padding:0 10px;text-align:left;font-size:13px}
+.g-mhead small{color:var(--sub)}
+.g-mhead .now{font-size:11px;background:var(--tx);color:var(--surf);border-radius:999px;padding:0 7px}
+.g-cnt{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:700;color:var(--sub)}
+.g-root .g-cnt.ev .gi{color:var(--evc)}
+.g-mday.drop{outline:2px dashed var(--work)}
+.g-mt{display:flex;align-items:center;gap:10px;background:var(--surf);border:1px solid var(--edge);border-left:4px solid var(--c);border-radius:8px;padding:2px 8px;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.g-mt.done{opacity:.55}
+.g-mtmain{flex:1;min-width:0;min-height:48px;border:0;background:transparent;text-align:left;padding:3px 0;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.g-mtmain b{font-size:14px;font-weight:600}.g-mtmain small{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--sub);min-width:0;max-width:100%}
+.g-pn{min-width:0}
+.g-root.phone .g-group{border-radius:8px;border:0;min-height:44px}
+.g-mpj{display:flex;align-items:center;gap:8px;min-height:52px;padding:4px 10px;text-align:left;border-left:4px solid var(--c)}
+.g-mpj .txt{flex:1;min-width:0;display:flex;flex-direction:column}
+.g-mpj b{font-size:13.5px}.g-mpj small{font-size:11.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-root.phone .g-un{min-height:44px;font-size:13px}
+@media (max-width:699px){
+  .g-shade{align-items:flex-end;justify-content:center}
+  .g-sheet{width:100%;height:auto;max-height:90vh;border-radius:18px 18px 0 0;animation:gup .2s ease-out;padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px))}
+}
+@media (prefers-reduced-motion:reduce){.g-shade,.g-sheet,.g-sk i{animation:none!important}}
+.g-root .seg button{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+
+.g-bar2 .gap{position:absolute;top:-2px;bottom:-2px;background:var(--surf);pointer-events:none}
+.g-bar2 .gap::after{content:"";position:absolute;left:0;right:0;top:calc(50% - 1px);height:2px;background:color-mix(in srgb,var(--c) 45%,var(--surf))}
+@media (pointer:coarse){.g-arrow{width:36px}}
+
+/* 暗い着せ替えは、色の字を明るい側に寄せる */
+[data-theme="dark"] .g-root,[data-theme="cockpit"] .g-root{
+  --sat:color-mix(in srgb,#a8d0ff 75%,var(--tx));--sun:color-mix(in srgb,#ffc0c6 75%,var(--tx));
+  --redtx:color-mix(in srgb,#ffc4cc 75%,var(--tx));--redbg:color-mix(in srgb,#d03a52 24%,var(--surf));
+  --yeltx:color-mix(in srgb,#ffe08a 75%,var(--tx));--yelbg:color-mix(in srgb,#f2c230 18%,var(--surf));
+  --sub:color-mix(in srgb,var(--tx) 86%,var(--card))}
+[data-theme="block"] .g-root{--sat:color-mix(in srgb,#14488f 60%,var(--tx));--sun:color-mix(in srgb,#8f1c2a 60%,var(--tx));--sub:color-mix(in srgb,var(--tx) 90%,var(--card))}
+
+.pj-view{margin:0 0 8px}
+.pj-view button{min-height:32px;padding:0 14px;font-weight:700}
+.g-notice{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub);margin:0 0 6px}
+.g-sheet dd.pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.g-row.task>.g-lab{padding-left:36px}
+@media (pointer:coarse){.pj-view button{min-height:40px}}
+/* タイムライン／カードの切り替え（カード表示のときも同じ見た目） */
+.pj-view.seg{display:inline-flex;width:max-content;max-width:100%;border:0;border-radius:8px;padding:2px;overflow:visible;background:color-mix(in srgb,var(--ink,#1c2733) 8%,var(--card,#f8fbfe))}
+.pj-view.seg button{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:transparent;font-size:12px;white-space:nowrap}
+.pj-view.seg button[aria-pressed="true"]{background:var(--card,#f8fbfe);color:var(--ink,#1c2733);box-shadow:0 1px 4px rgba(0,0,0,.2)}

@@ -114,7 +114,28 @@ function renderProjectTab() {
 
   var pj = state.projectId && state.projects.find(function (x) { return x.id === state.projectId; });
   if (pj) renderProjectDetail(root, pj);
-  else renderProjectList(root);
+  else renderProjectHome(root);
+}
+
+/* 一覧の見せ方: タイムライン（js/gantt.js）か、今までのカード。選んだ方を端末に覚える */
+function renderProjectHome(root) {
+  var view = window.Gantt ? lsGetSafe('dc.pjView', 'time') : 'card';
+  if (window.Gantt) {
+    var sw = el('div', 'seg pj-view');
+    sw.setAttribute('role', 'group');
+    [['time', 'タイムライン'], ['card', 'カード']].forEach(function (v) {
+      var b = el('button', null, v[1]);
+      b.setAttribute('aria-pressed', String(view === v[0]));
+      b.addEventListener('click', function () { lsSetSafe('dc.pjView', v[0]); renderProjectTab(); });
+      sw.appendChild(b);
+    });
+    root.appendChild(sw);
+  }
+  if (view === 'time') {
+    var box = el('div');
+    root.appendChild(box);
+    Gantt.render(box);
+  } else renderProjectList(root);
 }
 
 function projSort(a, b) {

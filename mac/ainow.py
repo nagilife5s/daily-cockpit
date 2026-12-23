@@ -13,6 +13,12 @@
 おねがい: FOCUS のタスクで「おねがい」が押されると、Worker に「どのタスクか」と Notion のタスク名がたまる。
   この Mac が依頼の文を作り、うでまるのホームの会話へ送る。結果を Worker に返し、届いたときだけ Notion が変わる。
 
+時刻の記録（2026-12-24）: Notion のタスクをリンクした項目について、動き始めた時刻と Done になった時刻を Worker に送る。
+  送るのは タスクのページID と時刻だけ。Worker が「担当が AI」「欄が空」を確かめてから、開始日時・終了日時に書く。
+  動かし始めた時点で、もう動いていた（終わっていた）タスクの開始は書かず、その前に終わった項目の終了も書かない。
+  同じタスクの項目が2つ以上あるときは、開始は早い方、終了は全部が閉じてから一番遅い Done の時刻。
+  止めるとき: ~/Library/Application Support/daily-cockpit/times.off という空のファイルを置く（ほかの働きは動いたまま）。
+
 launchd が、終わって10秒後にまた起動する（mac/README.md）。1回起きると約3分のあいだ、15秒おきに返事を見て、60秒おきに状態を送る。
 
 状態:
@@ -34,6 +40,9 @@ LAST = os.path.join(DIR, 'last.json')
 SALT = os.path.join(DIR, 'salt')          # 合い札を作るための、この Mac だけの乱数
 WORK = os.path.join(DIR, 'working.json')   # 直前に分かっていた「動いているAI」
 DONE = os.path.join(DIR, 'answered.json')  # 送った返事（合い札 → 質問の番号 → 選択肢の番号）と、処理ずみの受付番号
+TIMES = os.path.join(DIR, 'times.json')   # 時刻の記録の控え（いつ動かし始めたか、どのタスクに何を送ったか）
+TIMES_OFF = os.path.join(DIR, 'times.off')  # このファイルがある間は、時刻を記録しない
+OPEN = ('planned', 'in_progress', 'needs_you', 'waiting')
 UDE = 'うでまる'
 HEARTBEAT = 300   # 変わっていなくても、この秒数に1回は送る（画面が「新しい情報」と分かるように）
 MAX_AGE = 1800    # これより古い返事は送らない（秒）
@@ -157,6 +166,99 @@ def collect():
         if chat not in seen:
             items.append({'bot': bot, 'title': '', 'q': '', 'state': 'run', 'since': since, 'tasks': []})
     return {'items': items}, book
+
+
+def item_pages(bot, extra, since=0):
+    """1つのボットの項目を、新しい順に。since（ミリ秒）より前に更新されたものが出たら、そこで終わる"""
+    cursor = None
+    for _ in range(50):
+        args = ['bot', 'item', 'list', '--bot', bot, '--limit', '100'] + extra + (['--cursor', cursor] if cursor else [])
+        r = orca(*args)
+        for i in r.get('items', []):
+            if (i.get('updatedAt') or 0) < since:
+                return
+            yield i
+        cursor = r.get('nextCursor')
+        if not cursor:
+            return
+    raise RuntimeError('項目が多すぎて読みきれない')
+
+
+def times_plan(state, now):
+    """Orca の項目から、Worker に書いてもらう時刻を決める。state を書き換え、送る一覧を返す。
+    1つでもボットの項目が読めなければ例外（開いている項目を見落として、終了を早く書かないため）"""
+    bots = [b['name'] for b in orca('bot', 'list').get('bots', [])]
+    if 't0' not in state:
+        # 初回: もう動いていた・終わっていたタスクは、開始を書かない
+        old = set()
+        for b in bots:
+            for i in item_pages(b, ['--all']):
+                if i.get('status') != 'planned':
+                    old.update(task_ids(i.get('links')))
+        state.update(t0=now, since=now, old=sorted(old), tasks={})
+    t0, since, old, tasks = state['t0'], state['since'] - 3600000, set(state['old']), state['tasks']
+    open_tasks = set()
+    for b in bots:
+        for i in item_pages(b, []):
+            st = i.get('status')
+            if st not in OPEN:
+                continue
+            for t in task_ids(i.get('links')):
+                open_tasks.add(t)
+                if st == 'in_progress' and t not in old:
+                    tasks.setdefault(t, {}).setdefault('start', now)
+        for i in item_pages(b, ['--status', 'done'], since):
+            at = i.get('closedAt') or 0
+            if i.get('status') != 'done' or at < t0:
+                continue
+            for t in task_ids(i.get('links')):
+                e = tasks.setdefault(t, {})
+                e['closed'] = max(at, e.get('closed', 0))
+    state['since'] = now
+    out = []
+    for t, e in tasks.items():
+        row = {}
+        if e.get('start') and not e.get('startSent'):
+            row['start'] = e['start']
+        if e.get('closed') and not e.get('endSent') and t not in open_tasks:
+            row['end'] = e['closed']
+        if row:
+            out.append(dict(row, task=t))
+    return out
+
+
+def times():
+    """AIの開始と終わりの時刻を Worker に送る。戻り値: 書けた数"""
+    if os.path.exists(TIMES_OFF):
+        # 止めている間の分は、後からもさかのぼって書かない
+        if os.path.exists(TIMES):
+            os.remove(TIMES)
+        return 0
+    state = load(TIMES, {})
+    now = int(time.time() * 1000)
+    rows = times_plan(state, now)
+    save(TIMES, state)
+    n = 0
+    for k in range(0, len(rows), 10):
+        chunk = rows[k:k + 10]
+        _, txt = post('/ainow/times', {'times': chunk})
+        res = {r.get('task'): r for r in json.loads(txt).get('results') or []}
+        for row in chunk:
+            e, r = state['tasks'][row['task']], res.get(row['task']) or {}
+            for f in ('start', 'end'):
+                if f not in row:
+                    continue
+                got = r.get(f, 'error')
+                if got == 'error' and now - row[f] < 86400000:
+                    continue   # Notion の不調などは、次の回にもう一度
+                if got == 'not-ai' and f == 'start' and now - row[f] < 600000:
+                    continue   # 担当をAIにする前に項目ができることがあるので、10分は待つ
+                e[f + 'Sent'] = got
+                if got == 'written':
+                    n += 1
+                    log('時刻を書いた:', '開始' if f == 'start' else '終了', row['task'][:8])
+        save(TIMES, state)
+    return n
 
 
 def post(path, obj):
@@ -303,6 +405,10 @@ def main():
                     log(r)
             except Exception as e:
                 print(time.strftime('%m-%d %H:%M:%S'), 'error', e, file=sys.stderr, flush=True)
+            try:
+                times()
+            except Exception as e:
+                print(time.strftime('%m-%d %H:%M:%S'), 'times error', e, file=sys.stderr, flush=True)
         if n < 11:
             time.sleep(max(0, t0 + (n + 1) * 15 - time.time()))
 

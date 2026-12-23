@@ -142,6 +142,18 @@ export default {
       }
       return json_({ answers: list }, 200, cors);
     }
+    /* AIの仕事の開始と終わりの時刻（2026-12-24）。Mac が「タスクのページIDと時刻」だけを送る。
+       担当が AI で、欄が空のときだけ、DB_TASK の開始日時・終了日時に書く */
+    if (request.method === 'POST' && url.pathname === '/ainow/times') {
+      if (!env.AINOW_KEY || !env.NOTION_TOKEN) return json_({ error: 'not configured' }, 500, cors);
+      if (!safeEqual_(request.headers.get('X-Ainow-Key') || '', env.AINOW_KEY)) return json_({ error: 'unauthorized' }, 401, cors);
+      let body = null;
+      try { body = await request.json(); } catch (e) {}
+      if (!body || !Array.isArray(body.times) || body.times.length > 10) return json_({ error: 'bad payload' }, 400, cors);
+      const api = createApi(env), results = [];
+      for (const row of body.times) results.push(await api.stampTimes_(row));
+      return json_({ results: results }, 200, cors);
+    }
     if (!m || request.method !== 'POST') return json_({ error: 'not found' }, 404, cors);
 
     if (!env.COCKPIT_KEY || !env.NOTION_TOKEN) {
@@ -770,6 +782,42 @@ function createApi(env) {
     const N = function (x) { return String(x || '').replace(/-/g, '').toLowerCase(); };
     if (N((r.json.parent || {}).database_id) !== N(NOTION_DS.task.db) || r.json.archived || r.json.in_trash) throw new Error('タスクではないページです');
     return mapTask_(r.json);
+  }
+  /* AIのタスクの空いている時刻の欄だけを埋める。返すのは欄ごとの結果 written / filled / not-ai / not-task / bad / error */
+  async function stampTimes_(row) {
+    const task = String((row && row.task) || ''), out = { task: task };
+    const want = ['start', 'end'].filter(function (f) { return row && row[f] !== undefined; });
+    const all = function (v) { want.forEach(function (f) { out[f] = v; }); return out; };
+    if (!/^[0-9a-f]{32}$/i.test(task)) return all('bad');
+    try {
+      const r = await request_('https://api.notion.com/v1/pages/' + task, 'get', null, '2022-06-28');
+      if (r.code === 404 || r.code === 400) return all('not-task');
+      if (!r.ok || !r.json) return all('error');
+      const N = function (x) { return String(x || '').replace(/-/g, '').toLowerCase(); };
+      if (N((r.json.parent || {}).database_id) !== N(NOTION_DS.task.db) || r.json.archived || r.json.in_trash) return all('not-task');
+      const p = r.json.properties || {};
+      if (propSelect_(p['担当']) !== 'AI') return all('not-ai');
+      const had = { start: propDateRaw_(p['開始日時']), end: propDateRaw_(p['終了日時']) };
+      const props = {}, now = Date.now();
+      let begin = had.start ? Date.parse(had.start) : NaN;
+      want.forEach(function (f) {
+        const ms = row[f];
+        /* 古い時刻は受け付けない（さかのぼって書かない） */
+        if (typeof ms !== 'number' || !(ms > now - 7 * 86400000 && ms < now + 300000)) { out[f] = 'bad'; return; }
+        /* 終わりが先に入っているタスクに、後から開始は足さない */
+        if (had[f] || (f === 'start' && had.end)) { out[f] = 'filled'; return; }
+        if (f === 'end' && ms < begin) { out[f] = 'bad'; return; }
+        if (f === 'start') begin = ms;
+        const j = new Date(ms + 9 * 3600000).toISOString();
+        props[f === 'start' ? '開始日時' : '終了日時'] = { date: { start: j.slice(0, 16) + ':00+09:00' } };
+        out[f] = 'written';
+      });
+      if (Object.keys(props).length) await patchPage_(task, { properties: props }, '時刻の記録に失敗しました');
+      return out;
+    } catch (e) {
+      console.error('[stampTimes] ' + String((e && e.message) || e));
+      return all('error');
+    }
   }
   async function patchPage_(id, body, failLabel) {
     const r = await request_('https://api.notion.com/v1/pages/' + id, 'patch', body, '2022-06-28');
@@ -1506,6 +1554,7 @@ function createApi(env) {
     },
 
     /* Mac が届け終えた「おねがい」を Notion に写す。画面からは呼べない（PUBLIC_FNS に入れない） */
+    stampTimes_,
     async takeRequest_(task) {
       const t = await readTask_(task);
       if (t.assignee === 'AI' || t.status === 'Done') return;   /* もう写した・うでまるが担当へ渡したあとは触らない */

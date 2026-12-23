@@ -1173,6 +1173,7 @@ function createApi(env) {
           icon: (pg.icon && pg.icon.emoji) || '',
           kind: propSelect_(p['種類']),
           parentIds: propRelation_(p['親プロジェクト']),
+          form: propSelect_(p['形']),
           created: pg.created_time ? String(pg.created_time).slice(0, 10) : null,
           status: propStatus_(p['ステータス']) || 'Not Started',
           importance: propSelect_(p['Importance']) || '',

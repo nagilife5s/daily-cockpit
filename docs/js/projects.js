@@ -12,6 +12,26 @@ function projTasksOf(pjId) {
   return DUMMY_TASKS.filter(function (t) { return (t.projectIds || []).indexOf(pjId) >= 0; });
 }
 
+/* ---- 通年の箱と、終わる仕事（2026-12-23）。「形」の欄が正。仕事の親（親プロジェクト）が箱 ---- */
+function pjById(id) { return (state.projects || []).filter(function (p) { return p.id === id; })[0] || null; }
+function pjIsBox(p) { return !!p && p.form === '通年の箱'; }
+function pjBoxId(id) {
+  var p = pjById(id);
+  if (!p) return '';
+  if (pjIsBox(p)) return p.id;
+  return (p.parentIds || []).filter(function (x) { return pjIsBox(pjById(x)); })[0] || '';
+}
+function pjProgressOf(p) {
+  if (!pjIsBox(p)) return p.progress;
+  return [p].concat(pjWorksOf(p.id)).reduce(function (a, w) {
+    var r = w.progress || {};
+    a.total += r.total || 0; a.done += r.done || 0;
+    if (r.next && (!a.next || (r.next.date || '9999') < (a.next.date || '9999'))) a.next = r.next;
+    return a;
+  }, { total: 0, done: 0, next: null });
+}
+function pjWorksOf(boxId) { return (state.projects || []).filter(function (p) { return !pjIsBox(p) && pjBoxId(p.id) === boxId; }); }
+
 /* ---- 進捗（つながっているタスクから自動。2026-11-17） ---- */
 function pjDaysLeft(end) {
   if (!end) return null;
@@ -174,8 +194,9 @@ function pjCard(p, children) {
   var left = pjDaysLeft(p.periodEnd);
   if (p.periodEnd) meta.appendChild(el('span', 'meta', '〜' + md(p.periodEnd) + (left != null && left >= 0 && left <= 60 ? '（あと' + left + '日）' : '')));
   open.appendChild(meta);
-  open.appendChild(pjProgressBar(p.progress));
-  if (p.progress && p.progress.next) open.appendChild(el('div', 'pj-next', '次: ' + p.progress.next.name + (p.progress.next.date ? '（' + md(p.progress.next.date) + '）' : '')));
+  var pr = pjProgressOf(p);
+  open.appendChild(pjProgressBar(pr));
+  if (pr && pr.next) open.appendChild(el('div', 'pj-next', '次: ' + pr.next.name + (pr.next.date ? '（' + md(pr.next.date) + '）' : '')));
   open.addEventListener('click', function () { state.projectId = p.id; withTransition(renderProjectTab); });
   c.appendChild(open);
   if (children && children.length) {
@@ -279,7 +300,7 @@ function renderProjectDetail(root, pj) {
     head.appendChild(a);
   }
   root.appendChild(head);
-  root.appendChild(pjProgressBar(pj.progress));
+  root.appendChild(pjProgressBar(pjProgressOf(pj)));
 
   var cards = el('div', 'pj-cards');
   [['GOAL', pj.goal], ['Action Plan', pj.plan], ['内容', pj.naiyo]].forEach(function (pair) {
@@ -301,8 +322,15 @@ function renderProjectDetail(root, pj) {
     });
   }
   open.sort(bySort);
-  root.appendChild(taskGroup('タスク', open, null, { showDate: true, periodSel: true, adjust: true },
-                             'このプロジェクトの未完了タスクはありません'));
+  var works = pjIsBox(pj) ? pjWorksOf(pj.id).filter(function (w) { return w.status !== 'Done'; }) : [];
+  root.appendChild(taskGroup(works.length ? '箱に直接' : 'タスク', open, null, { showDate: true, periodSel: true, adjust: true },
+                             works.length ? '箱に直接付いた未完了タスクはありません' : 'このプロジェクトの未完了タスクはありません'));
+  works.forEach(function (w) {
+    var wt = projTasksOf(w.id).filter(isOpen).sort(bySort);
+    var g = taskGroup(w.name, wt, null, { showDate: true, periodSel: true, adjust: true }, '未完了タスクはありません');
+    g.classList.add('pj-work');
+    root.appendChild(g);
+  });
 
   /* 未割り当てのタスクから追加 */
   var addWrap = el('div', 'pj-add');

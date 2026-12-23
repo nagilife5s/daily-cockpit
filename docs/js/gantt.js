@@ -16,7 +16,7 @@ var Gantt = (function () {
   var BREAKS = [['2026-12-26', '2027-01-08']];
   var CLOSED = [['2026-12-29', '2027-01-03']];
 
-  var S = { weeks: 0, offset: 0, flag: null, open: {}, fold: { stuck: true }, mopen: {}, tray: false, sheet: null, mtab: 'day', mday: null, done: false };
+  var S = { weeks: 0, offset: 0, flag: null, open: {}, boxOpen: {}, fold: { stuck: true }, mopen: {}, tray: false, sheet: null, mtab: 'day', mday: null, done: false };
   try { S.done = localStorage.getItem('dc.ganttDone') === '1'; } catch (e) {}
   var seen = function (t) { return S.done || !t.done; };       /* 表に出すタスク（完了は切り替えで） */
   var box = null;                   /* 描く場所（#project-root の中） */
@@ -87,10 +87,11 @@ var Gantt = (function () {
     var kf = kindOfFilter();
     var projects = state.projects.filter(function (p) { return p.status !== 'Done'; }).map(function (p) {
       var pr = p.progress || {};
-      return { id: p.id, name: p.name, kind: p.kind || '仕事', icon: p.icon || '・', goal: p.goal || '',
+      return { id: p.id, name: p.name, kind: p.kind || '仕事', icon: p.icon || '・', goal: p.goal || '', box: pjIsBox(p), up: pjIsBox(p) ? '' : pjBoxId(p.id),
         created: D.parse(p.created), lastDone: D.parse(pr.lastDone), done: pr.done || 0, total: pr.total || 0 };
     });
     var P = {}; projects.forEach(function (p) { P[p.id] = p; });
+    projects.forEach(function (p) { if (p.up && !P[p.up]) p.up = ''; });
     var tasks = DUMMY_TASKS.map(function (t) {
       var s = D.parse(t.date);
       return { id: t.id, name: t.name, p: (t.projectIds || []).filter(function (x) { return P[x]; })[0] || null,
@@ -131,17 +132,18 @@ var Gantt = (function () {
   var dueState = function (t) { return t.done || t.due == null ? '' : t.due <= M.today ? 'late' : t.due <= M.today + 3 ? 'soon' : ''; };
   var carried = function (t) { return !t.done && t.s != null && t.e < M.today; };
 
-  function info(p) {
-    var o = M.tasks.filter(function (t) { return t.p === p.id && !t.done; });
+  var inBox = function (t, p) { return t.p === p.id || (!!p.box && !!t.p && M.P[t.p].up === p.id); };
+  function info(p, deep) {
+    var o = M.tasks.filter(function (t) { return (deep ? inBox(t, p) : t.p === p.id) && !t.done; });
     var dated = o.filter(function (t) { return t.s != null; }).sort(function (a, b) { return a.s - b.s; });
     var last = Math.max(p.lastDone || 0, p.created || 0);
     var idle = last ? M.today - last : 0;
-    return { open: o, next: dated[0] || null, undated: o.filter(function (t) { return t.s == null; }),
+    return { open: o, next: dated[0] || null, undated: o.filter(function (t) { return t.s == null && t.p === p.id; }),
       late: o.filter(function (t) { return dueState(t) === 'late'; }).length,
       soon: o.filter(function (t) { return dueState(t) === 'soon'; }).length,
-      none: !o.length, idle: idle,
+      none: !p.box && !o.length, idle: idle,
       /* 30日、終えた物がなく、これからの予定日もない */
-      stale: idle >= 30 && !dated.some(function (t) { return t.e >= M.today - 30; }) };
+      stale: !p.box && idle >= 30 && !dated.some(function (t) { return t.e >= M.today - 30; }) };
   }
   function trouble(i) {
     if (i.late) return { k: 'late', icon: I.flag, label: '期限が今日か過ぎた ' + i.late + '件', text: i.late };
@@ -336,12 +338,53 @@ var Gantt = (function () {
     })(M.from + w);
     return out;
   }
-  function projectRows(p) {
-    var i = info(p), open = !!S.open[p.id] && !M.weekly, rows = [];
-    var toggle = function () { S.open[p.id] = !S.open[p.id]; redraw(); };
-    var sub = i.next ? '→ ' + tail(i.next.name) : i.none ? '次の一手がない' : '日付がまだ';
-    var mine = M.tasks.filter(function (t) { return t.p === p.id && seen(t) && (t.s != null || (t.due != null && !t.done)); })
+  function taskRow(t, sub) {
+    return h('div', { class: 'g-row task' + (t.done ? ' done' : '') + (sub ? ' sub' : '') }, [
+      h('div', { class: 'g-lab' }, [h('button', { class: 'g-tname', title: t.name, onclick: function () { openSheet({ type: 'task', id: t.id }); } }, tail(t.name))]),
+      h('div', { class: 'g-track' }, marker(t, false))
+    ]);
+  }
+  var rowTasks = function (p, deep) {
+    return M.tasks.filter(function (t) { return (deep ? inBox(t, p) : t.p === p.id) && seen(t) && (t.s != null || (t.due != null && !t.done)); })
       .sort(function (a, b) { return (a.s == null ? a.due : a.s) - (b.s == null ? b.due : b.s); });
+  };
+  /* 通年の箱。閉じているときは中の全部を小さな棒で、開くと「箱に直接」と中の仕事を開いて並べる */
+  function boxRows(b, works) {
+    var i = info(b, true), open = S.boxOpen[b.id] != null ? S.boxOpen[b.id] : !!S.flag;
+    var toggle = function () { S.boxOpen[b.id] = !open; redraw(); };
+    var all = rowTasks(b, true), direct = rowTasks(b, false);
+    var dated = all.filter(function (t) { return t.s != null; });
+    var track = [];
+    if (!open) track = M.weekly ? weekCounts(dated.filter(function (t) { return !t.done; }), b) : all.map(function (t) { return marker(t, true); });
+    var rows = [h('div', { class: 'g-row pj box' + (open ? ' open' : ''), 'data-pj': b.id }, [
+      h('div', { class: 'g-lab' }, [
+        h('button', { class: 'g-car', 'aria-expanded': String(open), 'aria-label': b.name + (open ? ' を閉じる' : ' を開く'), onclick: toggle }, open ? '▾' : '▸'),
+        h('button', { class: 'g-pjbtn', title: b.name, onclick: function () { openSheet({ type: 'project', id: b.id }); } }, [
+          h('b', {}, [h('span', { class: 'g-ic' }, b.icon), b.name]), h('small', {}, '仕事 ' + works.length + '・タスク ' + i.open.length)]),
+        mark(i)
+      ]),
+      h('div', { class: 'g-track', onclick: toggle }, track)
+    ])];
+    if (!open) return rows;
+    if (!M.weekly) {
+      var shown = direct.filter(function (t) { return !t.done || (t.s != null && inView(t.s, t.e)); });
+      if (shown.length) rows.push(h('div', { class: 'g-row task direct' }, [h('div', { class: 'g-lab' }, h('span', { class: 'g-none' }, '箱に直接')), h('div', { class: 'g-track' })]));
+      shown.forEach(function (t) { rows.push(taskRow(t, true)); });
+      M.events.filter(function (e) { return e.p === b.id && inView(e.s, e.e); }).forEach(function (e) {
+        rows.push(h('div', { class: 'g-row task ev sub', 'data-ev': e.id }, [
+          h('div', { class: 'g-lab' }, [svg(I.ev, 'evc'), h('span', { class: 'g-tname', title: evName(e) }, e.title)]),
+          h('div', { class: 'g-track' }, e.e > e.s ? evSpan(e, '', true) : evMark(e))
+        ]));
+      });
+    }
+    works.forEach(function (w) { rows = rows.concat(projectRows(w)); });
+    return rows;
+  }
+  function projectRows(p) {
+    var i = info(p), want = S.open[p.id] != null ? S.open[p.id] : !!p.up, open = want && !M.weekly, rows = [];
+    var toggle = function () { S.open[p.id] = !want; redraw(); };
+    var sub = i.next ? '→ ' + tail(i.next.name) : i.none ? '次の一手がない' : '日付がまだ';
+    var mine = rowTasks(p, false);
     var dated = mine.filter(function (t) { return t.s != null; });
     var evs = M.events.filter(function (e) { return e.p === p.id && inView(e.s, e.e); }).sort(function (a, b) { return a.s - b.s; });
     var track = [];
@@ -360,7 +403,7 @@ var Gantt = (function () {
       });
       evs.forEach(function (e) { track.push(e.e > e.s ? evSpan(e, 'low') : evMark(e)); });
     }
-    rows.push(h('div', { class: 'g-row pj' + (open ? ' open' : ''), 'data-pj': p.id }, [
+    rows.push(h('div', { class: 'g-row pj' + (p.up ? ' child' : '') + (open ? ' open' : ''), 'data-pj': p.id }, [
       h('div', { class: 'g-lab' }, [
         h('button', { class: 'g-car', 'aria-expanded': String(open), 'aria-label': p.name + (open ? ' を閉じる' : ' を開く'), disabled: M.weekly, onclick: toggle }, open ? '▾' : '▸'),
         h('button', { class: 'g-pjbtn', title: p.name, onclick: function () { openSheet({ type: 'project', id: p.id }); } }, [
@@ -371,12 +414,7 @@ var Gantt = (function () {
     ]));
     if (open) {
       var shown = mine.filter(function (t) { return !t.done || (t.s != null && inView(t.s, t.e)); });
-      shown.forEach(function (t) {
-        rows.push(h('div', { class: 'g-row task' + (t.done ? ' done' : '') }, [
-          h('div', { class: 'g-lab' }, [h('button', { class: 'g-tname', title: t.name, onclick: function () { openSheet({ type: 'task', id: t.id }); } }, tail(t.name))]),
-          h('div', { class: 'g-track' }, marker(t, false))
-        ]));
-      });
+      shown.forEach(function (t) { rows.push(taskRow(t, !!p.up)); });
       evs.forEach(function (e) {
         rows.push(h('div', { class: 'g-row task ev', 'data-ev': e.id }, [
           h('div', { class: 'g-lab' }, [svg(I.ev, 'evc'), h('span', { class: 'g-tname', title: evName(e) }, e.title)]),
@@ -402,15 +440,28 @@ var Gantt = (function () {
   function empty(msg, reset) {
     return h('div', { class: 'g-empty' }, [h('img', { src: 'chara/nagira-wave.png', alt: '' }), h('p', {}, msg), reset ? h('button', { class: 'g-btn', onclick: reset }, 'しぼり込みを外す') : null]);
   }
+  var order = function (a, b) {
+    var x = info(a), y = info(b);
+    return (y.late - x.late) || ((x.next ? x.next.s : 1e9) - (y.next ? y.next.s : 1e9)) || a.name.localeCompare(b.name, 'ja');
+  };
+  /* 出す箱と、その中の仕事。仕事の箱が先、家のことの箱が後。旗のしぼり込み中は、当てはまる中身がある箱だけ */
+  function boxes() {
+    var vis = visible(), seenIds = {};
+    vis.forEach(function (p) { seenIds[p.id] = 1; });
+    return M.projects.filter(function (p) { return p.box && kindOk(p); })
+      .sort(function (a, b) { return (a.kind === 'プライベート') - (b.kind === 'プライベート') || a.name.localeCompare(b.name, 'ja'); })
+      .map(function (b) { return { box: b, works: vis.filter(function (p) { return p.up === b.id; }).sort(order) }; })
+      .filter(function (x) { return !S.flag || x.works.length || seenIds[x.box.id]; });
+  }
   function timeline() {
     var vis = visible(), rows = [];
+    var bx = boxes();
+    bx.forEach(function (x) { rows = rows.concat(boxRows(x.box, x.works)); });
+    var loose = bx.length ? vis.filter(function (p) { return !p.box && !p.up; }) : vis;
     GROUPS.forEach(function (g) {
-      var list = vis.filter(function (p) { return group(info(p)) === g[0]; });
+      var list = loose.filter(function (p) { return group(info(p)) === g[0]; });
       if (!list.length) return;
-      list.sort(function (a, b) {
-        var x = info(a), y = info(b);
-        return (y.late - x.late) || ((x.next ? x.next.s : 1e9) - (y.next ? y.next.s : 1e9)) || a.name.localeCompare(b.name, 'ja');
-      });
+      list.sort(order);
       var folded = !!S.fold[g[0]];
       rows.push(h('button', { class: 'g-group ' + g[0], 'aria-expanded': String(!folded), onclick: function () { S.fold[g[0]] = !folded; redraw(); } },
         [h('span', { class: 'car' }, folded ? '▸' : '▾'), svg(g[2]), h('b', {}, g[1]), h('em', {}, list.length),
@@ -498,8 +549,27 @@ var Gantt = (function () {
   }
   function mProjects() {
     var out = [], vis = visible();
+    var card = function (p, deep) {
+      var i = info(p, deep);
+      return h('button', { class: 'g-mpj g-card' + (p.kind === 'プライベート' ? ' home' : ' work') + (p.up ? ' child' : ''), onclick: function () { openSheet({ type: 'project', id: p.id }); } }, [
+        h('span', { class: 'txt' }, [h('b', {}, [h('span', { class: 'g-ic' }, p.icon), p.name]), h('small', {}, i.next ? '→ ' + md(i.next.s) + ' ' + tail(i.next.name) : i.none ? '次の一手がない' : '日付がまだ')]),
+        mark(i)
+      ]);
+    };
+    var bx = boxes();
+    bx.forEach(function (x) {
+      var b = x.box, open = S.boxOpen[b.id] != null ? S.boxOpen[b.id] : !!S.flag;
+      out.push(h('button', { class: 'g-group box', 'aria-expanded': String(open), 'data-pj': b.id, onclick: function () { S.boxOpen[b.id] = !open; redraw(); } },
+        [h('span', { class: 'car' }, open ? '▾' : '▸'), h('span', { class: 'g-ic' }, b.icon), h('b', {}, b.name), h('em', {}, info(b, true).open.length), mark(info(b, true))]));
+      if (!open) return;
+      var direct = info(b).open.filter(seen);
+      if (direct.length) out.push(card(b, false));
+      direct.forEach(function (t) { out.push(mtask(t)); });
+      x.works.forEach(function (w) { out.push(card(w)); });
+    });
+    var loose = bx.length ? vis.filter(function (p) { return !p.box && !p.up; }) : vis;
     GROUPS.forEach(function (g) {
-      var list = vis.filter(function (p) { return group(info(p)) === g[0]; });
+      var list = loose.filter(function (p) { return group(info(p)) === g[0]; });
       if (!list.length) return;
       var folded = !!S.fold[g[0]];
       out.push(h('button', { class: 'g-group ' + g[0], 'aria-expanded': String(!folded), onclick: function () { S.fold[g[0]] = !folded; redraw(); } }, [h('span', { class: 'car' }, folded ? '▸' : '▾'), svg(g[2]), h('b', {}, g[1]), h('em', {}, list.length)]));
@@ -597,13 +667,19 @@ var Gantt = (function () {
     ];
   }
   function sheetProject(p) {
-    var i = info(p), x = trouble(i), next = i.next || i.undated[0];
-    var row = function (t) { return h('div', { class: 'g-srow' }, [h('button', { class: 'tn', onclick: function () { openSheet({ type: 'task', id: t.id }); } }, tail(t.name)), h('span', { class: 'g-when' }, t.s != null ? md(t.s) : '日付まだ')]); };
+    var i = info(p, true), x = trouble(i), next = i.next || i.undated[0];
+    var row = function (t) { return h('div', { class: 'g-srow' }, [h('button', { class: 'tn', onclick: function () { openSheet({ type: 'task', id: t.id }); } }, tail(t.name)),
+      p.box && t.p !== p.id ? h('button', { class: 'g-in', onclick: function () { openSheet({ type: 'project', id: t.p }); } }, M.P[t.p].name) : null,
+      h('span', { class: 'g-when' }, t.s != null ? md(t.s) : '日付まだ')]); };
     var rest = i.open.filter(function (t) { return t !== next; }).sort(function (a, b) { return (a.s == null) - (b.s == null) || a.s - b.s; });
+    var mine = p.box ? M.projects.filter(function (w) { return w.up === p.id; }).concat(p) : [p];
+    var total = mine.reduce(function (s, w) { return s + w.total; }, 0), fin = mine.reduce(function (s, w) { return s + w.done; }, 0);
+    var up = p.up ? M.P[p.up] : null;
     return [
+      up ? h('button', { class: 'g-pjlink', onclick: function () { openSheet({ type: 'project', id: up.id }); } }, [h('span', { class: 'g-ic' }, up.icon), up.name, ' ›']) : null,
       h('h2', {}, [h('span', { class: 'g-ic' }, p.icon), p.name]),
-      h('div', { class: 'g-phead' }, [h('span', { class: 'g-ring', style: '--r:' + Math.round(p.total ? p.done / p.total * 100 : 0) }, h('i', {}, i.open.length)),
-        h('span', {}, '完了 ' + p.done + '/' + p.total + '・残り ' + i.open.length), x ? h('span', { class: 'bd ' + x.k }, [svg(x.icon), x.label]) : null]),
+      h('div', { class: 'g-phead' }, [h('span', { class: 'g-ring', style: '--r:' + Math.round(total ? fin / total * 100 : 0) }, h('i', {}, i.open.length)),
+        h('span', {}, '完了 ' + fin + '/' + total + '・残り ' + i.open.length), x ? h('span', { class: 'bd ' + x.k }, [svg(x.icon), x.label]) : null]),
       p.goal ? h('dl', {}, [h('dt', {}, 'GOAL'), h('dd', { class: 'pre' }, p.goal)]) : null,
       h('h3', {}, '次の一手'),
       next ? row(next) : h('p', { class: 'g-none' }, 'まだありません'),

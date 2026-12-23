@@ -286,3 +286,14 @@ body.g-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .g-span.low{top:auto;bottom:3px;margin:0;height:3px;border:0;background:color-mix(in srgb,var(--evc) 65%,transparent)}
 .g-acts{display:flex;gap:8px}.g-acts .g-done{flex:2}.g-acts .g-btn{flex:1;min-height:44px}
 .g-open{min-height:40px}
+
+/* 通年の箱と、終わる仕事（2026-12-23） */
+.g-row.pj.box{background:color-mix(in srgb,var(--tx) 7%,var(--surf))}
+.g-row.pj.box .g-pjbtn b{font-size:13px}
+.g-row.pj.child>.g-lab{padding-left:14px}
+.g-row.task.sub>.g-lab{padding-left:30px}
+.g-row.task.direct{min-height:22px}
+.g-row.task.direct>.g-lab{padding-left:22px}
+.g-root .g-group.box .bd{margin-left:auto}
+.g-root .g-mpj.child{margin-left:14px;width:calc(100% - 14px)}
+.g-root .g-srow .g-in{border:0;background:color-mix(in srgb,var(--tx) 8%,transparent);border-radius:5px;padding:0 6px;font-size:10.5px;white-space:nowrap;max-width:40%;overflow:hidden;text-overflow:ellipsis}

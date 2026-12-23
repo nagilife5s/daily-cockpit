@@ -175,7 +175,7 @@ function quietBusy() {
 function silentReloadWeek() {
   if (document.visibilityState !== 'visible' || !state.weekStart || state.loading || state.error || state.refreshing) return;
   if (state.mode !== 'week' && state.mode !== 'today' && state.mode !== 'gtd') return;   /* GTD でも読み直す（2026-12-21 反映が遅いとの指摘） */
-  if (Date.now() - lastLoadAt < (state.mode === 'gtd' ? 25000 : SILENT_RELOAD_MS - 5000) || quietBusy()) return;
+  if (Date.now() - lastLoadAt < (state.mode === 'gtd' || (state.mode === 'week' && state.gridMode === 'day') ? 25000 : SILENT_RELOAD_MS - 5000) || quietBusy()) return;
   var ws = state.weekStart, ep = writeEpoch;
   lastLoadAt = Date.now();                     /* 応答待ちの間に二重に走らないように先に進める */
   Store.flush(function () {
@@ -248,6 +248,7 @@ function openCheck() { state.mode = 'check'; loadChecks(true); window.scrollTo(0
 $('#check-banner').addEventListener('click', openCheck);
 $('#ude-say').addEventListener('click', function () {
   if (udeAct === 'check' && checkCount()) openCheck();
+  else if (udeAct === 'week') { var w = document.querySelector('#tabs button[data-mode="week"]'); if (w) w.click(); if (window.ONE) ONE.showBoard(); }
   else if (udeAct === 'gtd') { var b = document.querySelector('#tabs button[data-mode="gtd"]'); if (b) b.click(); }
 });
 setTimeout(function () { loadChecks(true); }, 1500);   /* 週の読み込みを先に通す */

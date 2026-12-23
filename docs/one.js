@@ -1,0 +1,300 @@
+/* 一枚の画面（2026-12-24）：Main＝Day（時間）＋ボード（状況）。並べ替えはボードのカードで。
+   GTD の中の「ボード」は Main に引っ越し、GTD を押すとタイムライン（ガント）が開く。
+   時間割の「週」「学校全体」は押したときだけ。最初はいつも Day。区分のオンオフは設定の中 */
+(function () {
+  'use strict';
+  var R = document.getElementById('gtd-root');
+  var week = document.getElementById('tab-week');
+  var side = document.querySelector('#pane-pc .week-side');
+  var cols = document.querySelector('#pane-pc .week-cols');
+  var phone = window.matchMedia('(max-width:700px)');
+  state.gridMode = 'day';
+
+  /* 見出しのボタン */
+  [['#gridmode-pc', { week: '週の時間割', school: '学校全体' }], ['#gridmode-sp', { school: '学校全体' }]].forEach(function (x) {
+    Object.keys(x[1]).forEach(function (k) { var b = document.querySelector(x[0] + ' [data-gridmode="' + k + '"]'); if (b) b.textContent = x[1][k]; });
+  });
+
+  /* せまい画面は「ボード｜時間」を切り替える */
+  var tabs = el('div', 'one-tabs');
+  tabs.innerHTML = '<button type="button" data-pane="board">ボード</button><button type="button" data-pane="time">時間</button>';
+  week.insertBefore(tabs, document.getElementById('pane-pc'));
+  function setPane(p) {
+    document.body.dataset.pane = p;
+    [].forEach.call(tabs.children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.pane === p)); });
+  }
+  tabs.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { setPane(b.dataset.pane); withTransition(refresh); } });
+  setPane('board');
+
+  function place() {   /* ボードは1枚だけ。画面の幅で置き場所を移す */
+    var box = phone.matches ? week : side, before = phone.matches ? document.getElementById('pane-pc') : null;
+    if (R.parentNode !== box || (before && R.nextElementSibling !== before)) box.insertBefore(R, before);
+  }
+  function fit() {
+    var day = state.mode === 'week' && state.gridMode === 'day';
+    if (day && cols.offsetParent) {
+      var top = cols.getBoundingClientRect().top + window.scrollY;
+      document.documentElement.style.setProperty('--one-top', Math.round(top + 12) + 'px');
+    }
+  }
+  function addBox() {
+    if (R.querySelector('.oneadd') || !R.querySelector('.gmain')) return;
+    var f = quickAddForm('タスクを追加（Enter）', addTask);
+    f.classList.add('oneadd');
+    R.insertBefore(f, R.firstChild);
+  }
+  function addTask(name) {
+    var day = window.GTD.dayT(), sel = window.GTD.pick();
+    var top = DUMMY_TASKS.reduce(function (m, t) { return t.order != null && t.order < m ? t.order : m; }, 0) - 1;
+    showToast('「' + name + '」を作成中…');
+    Store.createTask({ name: name, date: day, kind: NEW_TASK_KIND, assignee: '自分' }, function (c) {
+      if (!c || !c.id) return;
+      if (!DUMMY_TASKS.some(function (x) { return x.id === c.id; })) DUMMY_TASKS.push(c);
+      c.order = top;
+      var patch = { order: top };
+      if (sel) { c.projectIds = [sel]; patch.projectIds = c.projectIds; }
+      syncWeekTask(c); Store.updateTask(c.id, patch);
+      withTransition(refresh);
+      showToast('「' + name + '」を' + mdw(day) + 'に作りました', function () { removeNewTask(c); });
+      setTimeout(function () { var k = R.querySelector('.k[data-id="' + c.id + '"]'); if (k) k.scrollIntoView({ block: 'nearest' }); }, 120);
+    });
+  }
+  function board() {
+    place();
+    renderGtdTab();
+    addBox();
+  }
+
+  /* 右の「今日のタスク」の代わりにボードを出す */
+  window.renderDayTasks = function (pane) { if (pane.id === 'pane-pc' && state.gridMode === 'day') { board(); fit(); } };
+
+  var sync0 = syncGridModeButtons;
+  window.syncGridModeButtons = function () {
+    sync0();
+    document.body.classList.toggle('one-day', state.mode === 'week' && state.gridMode === 'day');
+    document.body.classList.toggle('one-main', state.mode === 'week');
+  };
+  var grid0 = renderGrid;
+  window.renderGrid = function () { TL_PX_PER_MIN = state.gridMode === 'day' ? 1.15 : 1.4; grid0(); if (state.gridMode === 'day') { board(); requestAnimationFrame(fit); } };
+
+  var busy0 = quietBusy;
+  window.quietBusy = function () {
+    var g = window.GTD.state;
+    return busy0() || (state.mode === 'week' && !!(g.cal || g.menu || g.pick || g.req || g.pend));
+  };
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('#tabs button[data-mode]');
+    if (!b) return;
+    if (b.dataset.mode === 'week') state.gridMode = 'day';
+    if (b.dataset.mode === 'gtd') { e.stopPropagation(); state.mode = 'project'; window.scrollTo(0, 0); withTransition(refresh); }
+  }, true);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && state.mode === 'week' && state.gridMode !== 'day' && !settingsEl && !pickerEl) document.querySelector('#gridmode-pc [data-gridmode="day"]').click();
+  });
+  var mode0 = onGridModeClick;
+  ['#gridmode-pc', '#gridmode-sp'].forEach(function (s) {
+    document.querySelector(s).addEventListener('click', function () { document.body.classList.toggle('one-day', state.gridMode === 'day'); if (state.gridMode === 'day') withTransition(refresh); });
+  });
+  window.addEventListener('resize', function () { place(); fit(); });
+
+  /* 区分のオンオフは設定の中 */
+  var set0 = renderSettings;
+  window.renderSettings = function () {
+    set0();
+    var panel = settingsEl.querySelector('.dc-settings');
+    var h = el('h3', 'set-h', '時間割に出す予定'), box = el('div', 'one-kinds');
+    [].forEach.call(document.querySelectorAll('#kindfilter-pc input[data-kind]'), function (src) {
+      var l = el('label', 'set-tg'), cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = src.checked; cb.dataset.kind = src.dataset.kind;
+      cb.addEventListener('change', function () { setKindFilter(cb.dataset.kind, cb.checked); dot(); });
+      l.appendChild(cb); l.appendChild(document.createTextNode(src.parentNode.textContent.trim()));
+      box.appendChild(l);
+    });
+    var first = panel.querySelector('.set-h');
+    panel.insertBefore(h, first); panel.insertBefore(box, first);
+  };
+  var DEF = { private: false };
+  function dot() {   /* ふだんと違うオンオフにしている間は、設定ボタンに印 */
+    var odd = [].some.call(document.querySelectorAll('#kindfilter-pc input[data-kind]'), function (c) { return c.checked !== (DEF[c.dataset.kind] !== false); });
+    var b = document.getElementById('settings-btn');
+    b.classList.toggle('has-filter', odd);
+    b.title = odd ? '設定（時間割の予定を一部かくしています）' : '設定';
+  }
+  setTimeout(dot, 1000);
+
+  /* ---- 手で並べる・動かす（マウスは札のどこでも、指は左の ⠿ から） ---- */
+  var d = null, clicked = false;
+  function applyOrder(ids, moved) {
+    var T = DUMMY_TASKS, list = ids.map(window.GTD.byId).filter(Boolean);
+    if (list.length < 2) return;
+    var was = {}; T.forEach(function (t) { was[t.id] = t.order; });
+    var i = list.map(function (t) { return t.id; }).indexOf(moved);
+    var rest = list.filter(function (t) { return t.id !== moved; });
+    var clean = i >= 0 && rest.every(function (t, k) { return t.order != null && (!k || t.order > rest[k - 1].order); });
+    if (clean && rest.length) {   /* ほかの並びがそろっていれば、間の数を1枚にだけ付ける */
+      var a = i > 0 ? list[i - 1].order : null, b = i < list.length - 1 ? list[i + 1].order : null;
+      list[i].order = a == null ? b - 1 : b == null ? a + 1 : (a + b) / 2;
+    } else {   /* 番号が無い・同じ番号があるときは、この欄だけ振り直す */
+      var have = list.map(function (t) { return t.order; }).filter(function (v) { return v != null; });
+      var base = have.length ? Math.min.apply(null, have) : 0;
+      list.forEach(function (t, k) { t.order = base + k; });
+    }
+    var changed = T.filter(function (t) { return t.order !== was[t.id]; }).map(function (t) { return { id: t.id, order: t.order }; });
+    for (var j = 0; j < changed.length; j += 40) Store.updateOrders(changed.slice(j, j + 40));
+    renderGtdTab();
+  }
+  function clear() {
+    [].forEach.call(document.querySelectorAll('.one-ins'), function (n) { n.remove(); });
+    [].forEach.call(document.querySelectorAll('.one-over'), function (n) { n.classList.remove('one-over'); });
+    hideTlDrop();
+  }
+  function hit(x, y) {
+    var u = document.elementFromPoint(x, y);
+    if (!u) return null;
+    var tc = u.closest('#grid .tl-col');
+    if (tc && state.gridMode === 'day') return { time: tc, min: snapTaskMin(tlMinAt(tc, y)) };
+    var dr = u.closest('#gtd-root [data-drawer][data-col]');
+    if (dr) return { drawer: dr };
+    var cell = u.closest('#gtd-root .cell, #gtd-root .dbody[data-col]');
+    if (cell) {
+      var next = [].filter.call(cell.querySelectorAll('.k[data-id]'), function (k) { var r = k.getBoundingClientRect(); return k.dataset.id !== d.id && y < r.top + r.height / 2; })[0];
+      return { cell: cell, next: next || null };
+    }
+    return null;
+  }
+  function paint() {
+    clear();
+    d.to = hit(d.x, d.y);
+    var to = d.to;
+    if (!to) return;
+    if (to.time) showTaskDrop(to.time, to.min);
+    else if (to.drawer) to.drawer.classList.add('one-over');
+    else {
+      to.cell.classList.add('one-over');
+      var line = el('div', 'one-ins');
+      var more = to.cell.querySelector('.morebtn');
+      to.cell.insertBefore(line, to.next || more || null);
+    }
+  }
+  function scrollEdge() {   /* 端まで持っていくと、その欄が流れる */
+    if (!d || !d.ghost) return;
+    var u = document.elementFromPoint(d.x, d.y), box = u && u.closest('.week-main, .week-side');
+    var r = box && box.scrollHeight > box.clientHeight + 2 ? box.getBoundingClientRect() : null;
+    var top = r ? r.top : 0, bot = r ? r.bottom : window.innerHeight, v = 0;
+    if (d.y < top + 56) v = -10; else if (d.y > bot - 56) v = 10;
+    if (v) { if (r) box.scrollTop += v; else window.scrollBy(0, v); paint(); }
+    d.raf = requestAnimationFrame(scrollEdge);
+  }
+  function start() {
+    var r = d.card.getBoundingClientRect();
+    d.ghost = d.card.cloneNode(true);
+    d.ghost.classList.add('one-ghost', 'dragging');
+    d.ghost.style.width = r.width + 'px';
+    R.appendChild(d.ghost);
+    d.card.classList.add('one-src');
+    window.GTD.dragging(d.id);
+    window.GTD.tip(null);
+    d.raf = requestAnimationFrame(scrollEdge);
+  }
+  function move(e) {
+    if (!d || e.pointerId !== d.pid) return;
+    d.x = e.clientX; d.y = e.clientY;
+    if (!d.ghost) { if (Math.abs(d.x - d.x0) + Math.abs(d.y - d.y0) < 6) return; start(); }
+    e.preventDefault();
+    d.ghost.style.left = (d.x - d.dx) + 'px'; d.ghost.style.top = (d.y - d.dy) + 'px';
+    paint();
+  }
+  function end(e) {
+    if (!d || e.pointerId !== d.pid) return;
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', end);
+    document.removeEventListener('pointercancel', end);
+    var x = d; d = null;
+    if (!x.ghost) return;
+    cancelAnimationFrame(x.raf);
+    clear(); x.ghost.remove(); x.card.classList.remove('one-src');
+    window.GTD.dragging(null);
+    clicked = true; setTimeout(function () { clicked = false; }, 0);
+    if (e.type === 'pointercancel' || !x.to) return;
+    drop(x.id, x.to);
+  }
+  function drop(id, to) {
+    var G = window.GTD, t = G.byId(id);
+    if (!t) return;
+    if (to.time) {
+      if (t.status === 'Done') { showToast('完了したタスクは、時間に置けません'); return; }
+      var lane = to.time.dataset.lane, day = to.time.dataset.day, p = nearestPeriod(to.min);
+      if (lane === 'ai' && t.assignee !== 'AI') { G.state.pick = { id: id, slot: { day: day, p: p, min: to.min } }; renderGtdTab(); return; }   /* どのAIかを先に選ぶ */
+      assignTaskToSlot(t, day, p, lane === 'ev' ? (t.assignee === 'AI' ? 'ai' : 'me') : lane, to.min);
+      return;
+    }
+    if (to.drawer) { if (G.viewCol(t) !== to.drawer.dataset.col) G.move(id, to.drawer.dataset.col, null); return; }
+    var col = to.cell.dataset.col, ln = to.cell.dataset.lane || G.viewLane(t);
+    var ids = [].map.call(to.cell.querySelectorAll('.k[data-id]'), function (k) { return k.dataset.id; }).filter(function (i) { return i !== id; });
+    var at = to.next ? ids.indexOf(to.next.dataset.id) : ids.length;
+    ids.splice(at < 0 ? ids.length : at, 0, id);
+    if (col !== G.viewCol(t) || ln !== G.viewLane(t)) {
+      if (G.move(id, col, ln) === 'pick') { G.state.pick.after = function () { applyOrder(ids, id); }; return; }
+    }
+    applyOrder(ids, id);
+  }
+  R.addEventListener('pointerdown', function (e) {
+    if (e.button || d) return;
+    var card = e.target.closest('.k[data-id]');
+    if (!card) return;
+    var grip = e.target.closest('.grip');
+    if (!grip && (e.pointerType !== 'mouse' || e.target.closest('button:not(.nm), input, a, .menu, .opts, .anscf, .reqcf'))) return;
+    var r = card.getBoundingClientRect();
+    d = { id: card.dataset.id, card: card, pid: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, ghost: null, to: null };
+    if (grip) e.preventDefault();
+    document.addEventListener('pointermove', move, { passive: false });
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+  });
+  R.addEventListener('click', function (e) { if (clicked) { e.stopPropagation(); e.preventDefault(); } }, true);
+
+  /* 同じタスクは、ボードと時間の両方で光らせて結ぶ */
+  var lit = [];
+  document.addEventListener('mouseover', function (e) {
+    var k = e.target.closest('#gtd-root .k[data-id]'), c = e.target.closest('#grid .taskcard[data-tid]');
+    lit.forEach(function (n) { n.classList.remove('one-lit'); }); lit = [];
+    var id = k ? k.dataset.id : c && c.dataset.tid;
+    if (!id || d) return;
+    var other = document.querySelector(k ? '#grid .taskcard[data-tid="' + id + '"]' : '#gtd-root .k[data-id="' + id + '"]');
+    if (other) { other.classList.add('one-lit'); lit.push(other); }
+  });
+
+  /* 授業のふきだし：画面をおおう長い文をやめて、コマの横に小さく出す */
+  var pop = null, popOn = null;
+  function hidePop() { if (pop) pop.remove(); pop = popOn = null; }
+  document.addEventListener('mouseover', function (e) {
+    var card = e.target.closest('#grid .lesson[data-lid], #grid-school .lesson[data-lid]');
+    if (card === popOn) return;
+    hidePop();
+    if (!card || d) return;
+    [card].concat([].slice.call(card.querySelectorAll('[title]'))).forEach(function (n) { if (n === card) n.removeAttribute('title'); });
+    var rec = null;
+    allSchedules().some(function (l) { return (rec = l.filter(function (r) { return r.id === card.dataset.lid; })[0]); });
+    if (!rec) return;
+    popOn = card;
+    pop = el('div', 'one-pop');
+    pop.appendChild(el('b', null, rec.name));
+    var tm = card.querySelector('.tm');
+    var head = [tm ? tm.textContent : '', (rec.place || []).join('・')].filter(Boolean).join('　');
+    if (head) pop.appendChild(el('div', 'h', head));
+    if (rec.summary) pop.appendChild(el('p', 's', rec.summary));
+    if (rec.memo) { pop.appendChild(el('div', 'l', 'メモ')); pop.appendChild(el('p', 'c', rec.memo)); }
+    if (rec.feedback) { pop.appendChild(el('div', 'l', '振り返り')); pop.appendChild(el('p', 'c', rec.feedback)); }
+    pop.appendChild(el('div', 'more', 'コマを押すと全文'));
+    document.body.appendChild(pop);
+    var r = card.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+    var x = r.right + 8 + w <= window.innerWidth ? r.right + 8 : Math.max(8, r.left - w - 8);
+    pop.style.left = x + 'px';
+    pop.style.top = Math.max(8, Math.min(r.top, window.innerHeight - h - 8)) + 'px';
+  });
+  document.addEventListener('pointerdown', hidePop, true);
+  document.addEventListener('scroll', hidePop, true);
+
+  window.ONE = { applyOrder: applyOrder, drop: drop, showBoard: function () { setPane('board'); } };
+})();

@@ -258,8 +258,8 @@ function udeLines() {
     GTD.loadAi();
     var its = GTD.aiStale() ? [] : ((GTD.ai.data && GTD.ai.data.items) || []);
     var ask = its.filter(function (a) { return GTD.aiState(a) === 'ask'; }).length, stop = its.filter(function (a) { return GTD.aiState(a) === 'stop'; }).length;
-    if (ask) L.push({ t: 'AIが返事待ちだよ（' + ask + '件）', act: 'gtd', tip: '押すと、GTDを開きます' });
-    if (stop) L.push({ t: '止まっているAIがいるよ（' + stop + '件）', act: 'gtd', tip: '押すと、GTDを開きます' });
+    if (ask) L.push({ t: 'AIが返事待ちだよ（' + ask + '件）', act: 'week', tip: '押すと、ボードを開きます' });
+    if (stop) L.push({ t: '止まっているAIがいるよ（' + stop + '件）', act: 'week', tip: '押すと、ボードを開きます' });
   }
   var left = DUMMY_TASKS.filter(function (t) { return onTodayList(t, td) && t.status !== 'Done'; }).length;
   if (left) L.push({ t: '今日のタスクは、あと' + left + '件だよ' });

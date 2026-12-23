@@ -105,11 +105,11 @@ var Gantt = (function () {
       var rel = (r.relations || []).filter(function (x) { return P[x.id]; })[0];
       var periods = labels.filter(function (l) { return /^[1-6]校時$/.test(l); });
       var band = labels.filter(function (l) { return l === '行事' || l === '出張' || l === '休み' || l === '部活' || l === '放課後' || l === '進路'; });
+      if (band.length || rel) events.push({ id: r.id, s: a, e: b, title: r.name, p: rel ? rel.id : null, time: r.time });
       for (var n = a; n <= b && n < a + 62; n++) {
         periods.forEach(function (l) { (used[n] = used[n] || {})[l] = 1; });
         if (periods.length) lessons[n] = (lessons[n] || 0) + 1;
         if (labels.indexOf('出張') >= 0 || (labels.indexOf('休み') >= 0 && !periods.length)) off[n] = 1;
-        if (band.length || rel) events.push({ d: n, title: r.name, p: rel ? rel.id : null, time: r.time });
       }
     });
     var cal = D.make({ holidays: HOLIDAYS, breaks: BREAKS, closed: CLOSED, events: [], lessons: {} });
@@ -159,8 +159,20 @@ var Gantt = (function () {
     var slots = M.off[n] ? 0 : Math.max(0, 6 - used);
     var known = !!state.months[iso(n).slice(0, 7)];
     return { tasks: list, count: count, slots: slots, over: known ? Math.max(0, count - slots) : 0, known: known, used: used,
-      events: M.events.filter(function (e) { return e.d === n; }) };
+      events: M.events.filter(function (e) { return e.s <= n && n <= e.e; }) };
   }
+
+  /* 予定は1件につき1つ。◇は始まりの日（表示より前に始まった物は、表示の最初の日）だけに付ける。毎日付けると大事な日が埋もれる */
+  var startsOn = function (n, first) { return M.events.filter(function (e) { return Math.max(e.s, first) === n && e.e >= first; }); };
+  var evName = function (e) { return e.title + (e.e > e.s ? '（' + md(e.s) + '〜' + md(e.e) + '）' : ''); };
+  /* 期間の予定の帯。タスクの棒と違い、細い線で、押しても動かせない */
+  function evSpan(e, cls, text) {
+    var a = Math.max(e.s, M.from), b = Math.min(e.e, M.from + M.N - 1);
+    return h('span', { class: 'g-span' + (cls ? ' ' + cls : '') + (e.s >= M.from ? ' from' : '') + (e.e <= M.from + M.N - 1 ? ' to' : ''), style: pos(a, b), title: '予定 ' + evName(e) + '（ここからは動かせません）' },
+      /* 帯が短いと文字が帯を隠すので、そのときは右（右端が近ければ左）に出す */
+      text ? h('b', b - a + 1 >= (M.weekly ? 7 : 4) ? {} : { class: M.from + M.N - 1 - b >= (M.weekly ? 7 : 4) ? 'right' : 'left' }, '予定 ' + md(e.s) + '〜' + md(e.e)) : null);
+  }
+  var evMark = function (e) { return h('span', { class: 'g-evm in', style: pos(e.s, e.s), title: e.title }, svg(I.ev)); };
 
   /* ---------- 部品 ---------- */
   function mark(i) {
@@ -240,7 +252,7 @@ var Gantt = (function () {
     if (M.weekly) {
       for (var w = 0; w < M.N; w += 7) (function (n) {
         var over = 0, ne = 0;
-        for (var k = n; k < n + 7; k++) { var l = load(k); over += l.over; ne += l.events.length; }
+        for (var k = n; k < n + 7; k++) { over += load(k).over; ne += startsOn(k, M.from).length; }
         daysRow.push(h('button', { class: 'g-dh' + (n <= M.today && M.today < n + 7 ? ' today' : ''), style: pos(n, n + 6), title: md(n) + 'の週を2週表示で開く', onclick: function () { goWeek(n); } }, [h('small', {}, '週'), h('b', {}, md(n))]));
         loads.push(h('button', { class: 'g-ld', style: pos(n, n + 6), 'aria-label': md(n) + 'の週 はみ出し' + over, onclick: function () { goWeek(n); } }, over ? h('span', { class: 'over' }, '+' + over) : null));
         if (ne) evs.push(h('button', { class: 'g-evm', style: pos(n, n + 6), 'aria-label': md(n) + 'の週の予定 ' + ne + '件', onclick: function () { goWeek(n); } }, [svg(I.ev), h('span', {}, ne)]));
@@ -251,9 +263,9 @@ var Gantt = (function () {
         daysRow.push(h('button', { class: 'g-dh' + dcls(n), 'data-day': n, style: pos(n, n), title: mdw(n) + (M.cal.holiday(n) ? ' 祝日' : ''), onclick: function () { openSheet({ type: 'day', n: n }); } }, [
           h('small', {}, first ? (d.getUTCMonth() + 1) + '月' : WD[dow(n)]), h('b', {}, d.getUTCDate())]));
         loads.push(loadCell(n));
-        var list = M.events.filter(function (e) { return e.d === n; });
+        var list = startsOn(n, M.from);
         if (list.length) {
-          var names = list.map(function (e) { return e.title; }).join('・');
+          var names = list.map(evName).join('・');
           evs.push(h('button', { class: 'g-evm', style: pos(n, n), title: mdw(n) + ' ' + names, 'aria-label': mdw(n) + ' 予定 ' + names, onclick: function () { openSheet({ type: 'day', n: n }); } },
             [svg(I.ev), M.N <= 14 ? h('span', {}, list.length > 1 ? list[0].title.slice(0, 3) + '+' + (list.length - 1) : list[0].title) : null]));
         }
@@ -318,7 +330,7 @@ var Gantt = (function () {
     var mine = M.tasks.filter(function (t) { return t.p === p.id && (t.s != null || (t.due != null && !t.done)); })
       .sort(function (a, b) { return (a.s == null ? a.due : a.s) - (b.s == null ? b.due : b.s); });
     var dated = mine.filter(function (t) { return t.s != null; });
-    var evs = M.events.filter(function (e) { return e.p === p.id && inView(e.d, e.d); });
+    var evs = M.events.filter(function (e) { return e.p === p.id && inView(e.s, e.e); }).sort(function (a, b) { return a.s - b.s; });
     var track = [];
     if (M.weekly) track = weekCounts(dated.filter(function (t) { return !t.done; }), p);
     else if (!open) {
@@ -328,12 +340,12 @@ var Gantt = (function () {
         if (dated.some(function (u) { return mine.indexOf(u) < k && u.e === t.e; })) return;
         var after = t.e + 1, stop = M.from + M.N;
         mine.forEach(function (u) { if (u !== t && u.s != null && u.s >= after) stop = Math.min(stop, u.s); if (u.due != null && u.due >= after) stop = Math.min(stop, u.due); });
-        evs.forEach(function (e) { if (e.d >= after) stop = Math.min(stop, e.d); });
+        evs.forEach(function (e) { if (e.e === e.s && e.s >= after) stop = Math.min(stop, e.s); });
         if (dated.some(function (u) { return u !== t && u.s < after && u.e >= after; })) return;
         var room = (stop - after) * (M.trackW / M.N) - 8;
         if (room >= 52 && after >= M.from) track.push(h('span', { class: 'g-blabel', style: 'left:calc(' + ((after - M.from) / M.N * 100) + '% + 4px);max-width:' + Math.floor(room) + 'px' }, tail(t.name)));
       });
-      evs.forEach(function (e) { track.push(h('span', { class: 'g-evm in', style: pos(e.d, e.d), title: e.title }, svg(I.ev))); });
+      evs.forEach(function (e) { track.push(e.e > e.s ? evSpan(e, 'low') : evMark(e)); });
     }
     rows.push(h('div', { class: 'g-row pj' + (open ? ' open' : ''), 'data-pj': p.id }, [
       h('div', { class: 'g-lab' }, [
@@ -353,9 +365,9 @@ var Gantt = (function () {
         ]));
       });
       evs.forEach(function (e) {
-        rows.push(h('div', { class: 'g-row task ev' }, [
-          h('div', { class: 'g-lab' }, [svg(I.ev, 'evc'), h('span', { class: 'g-tname' }, e.title)]),
-          h('div', { class: 'g-track' }, h('span', { class: 'g-evm in', style: pos(e.d, e.d), title: e.title }, svg(I.ev)))
+        rows.push(h('div', { class: 'g-row task ev', 'data-ev': e.id }, [
+          h('div', { class: 'g-lab' }, [svg(I.ev, 'evc'), h('span', { class: 'g-tname', title: evName(e) }, e.title)]),
+          h('div', { class: 'g-track' }, e.e > e.s ? evSpan(e, '', true) : evMark(e))
         ]));
       });
       if (!shown.length) rows.push(h('div', { class: 'g-row task' }, [h('div', { class: 'g-lab' }, h('span', { class: 'g-none' }, '日付のあるタスクはありません')), h('div', { class: 'g-track' })]));
@@ -462,11 +474,11 @@ var Gantt = (function () {
     for (var n = first; n < first + 14; n++) {
       if (n < M.today && first <= M.today) continue;
       (function (n) {
-        var l = load(n), ts = l.tasks.filter(ok);
+        var l = load(n), ts = l.tasks.filter(ok), evs = startsOn(n, Math.max(first, first <= M.today ? M.today : first));
         out.push(fold(n, [h('b', { class: dcls(n) }, mdw(n)), n === M.today ? h('span', { class: 'now' }, '今日') : null, M.cal.holiday(n) ? h('small', {}, '祝日') : null, h('span', { class: 'g-sp' }),
-          l.events.length ? h('span', { class: 'g-cnt ev' }, [svg(I.ev), l.events.length]) : null,
+          evs.length ? h('span', { class: 'g-cnt ev' }, [svg(I.ev), evs.length]) : null,
           ts.length ? h('span', { class: 'g-cnt' }, ts.length + '件') : null, l.over ? h('span', { class: 'over' }, '+' + l.over) : null],
-        function () { return [l.events.map(function (e) { return h('div', { class: 'g-mev' }, [svg(I.ev), e.title]); }), ts.map(mtask)]; }, dcls(n), { 'data-mday': n }));
+        function () { return [evs.map(function (e) { return h('div', { class: 'g-mev' }, [svg(I.ev), evName(e)]); }), ts.map(mtask)]; }, dcls(n), { 'data-mday': n }));
       })(n);
     }
     return h('div', { class: 'g-mlist' }, out);
@@ -542,6 +554,14 @@ var Gantt = (function () {
       return h('button', { class: 'g-btn' + (t.s === q[1] ? ' on' : ''), 'data-quick': q[0], onclick: function () { moveTask(t.id, q[1]); } }, [q[0], h('small', {}, md(q[1]))]);
     }));
   }
+  /* 完了は Board と同じ道（finishTask。完了日も残り、元に戻せる）。編集は今の編集画面を開く（閉じるとタイムラインの同じ場所） */
+  function completeTask(id) {
+    var t = DUMMY_TASKS.find(function (x) { return x.id === id; });
+    if (!t || t.status === 'Done') return;
+    close();
+    finishTask(t, false);
+  }
+  function editTask(id) { close(); openTaskEditor(id); }
   function sheetTask(t) {
     var p = t.p ? M.P[t.p] : null, ds = dueState(t);
     return [
@@ -555,8 +575,12 @@ var Gantt = (function () {
         t.what ? [h('dt', {}, '内容'), h('dd', { class: 'pre' }, t.what)] : null
       ]),
       S.saveError && S.saveError.id === t.id ? h('p', { class: 'g-saveerr', role: 'alert' }, S.saveError.text) : null,
+      h('div', { class: 'g-acts' }, [
+        t.done ? null : h('button', { class: 'g-done', 'data-act': 'done', onclick: function () { completeTask(t.id); } }, [svg(I.check), '完了']),
+        h('button', { class: 'g-btn', 'data-act': 'edit', onclick: function () { editTask(t.id); } }, '編集')
+      ]),
       t.done ? null : [quick(t), calendar(t)],
-      p ? h('button', { class: 'g-done', onclick: function () { openProject(p.id); } }, 'プロジェクトを開く') : null
+      p ? h('button', { class: 'g-btn g-open', onclick: function () { openProject(p.id); } }, 'プロジェクトを開く') : null
     ];
   }
   function sheetProject(p) {
@@ -580,7 +604,7 @@ var Gantt = (function () {
     return [
       h('h2', { class: dcls(n) }, mdw(n) + (M.cal.holiday(n) ? ' 祝日' : M.cal.school(n) ? '' : ' 休み')),
       h('div', { class: 'g-facts' }, [fact('予定のコマ', l.known ? l.used : '―'), fact('使える枠', l.known ? l.slots : '―'), fact('タスク', l.count), fact('はみ出し', l.over ? '+' + l.over : 0, l.over ? 'over' : '')]),
-      l.events.map(function (e) { return h('div', { class: 'g-mev' }, [svg(I.ev), e.title]); }),
+      l.events.map(function (e) { return h('div', { class: 'g-mev' }, [svg(I.ev), evName(e)]); }),
       l.tasks.map(function (t) {
         return h('div', { class: 'g-srow' }, [h('button', { class: 'tn', onclick: function () { openSheet({ type: 'task', id: t.id }); } }, [h('span', { class: 'g-ic' }, t.p ? M.P[t.p].icon : '・'), tail(t.name)])]);
       }),

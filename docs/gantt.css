@@ -84,6 +84,7 @@
 .g-evm>span:not(.gi){font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tx)}
 .g-evm .gi{width:11px;height:11px}
 .g-evm.in{pointer-events:none}
+.g-root .g-row.pj .g-evm.in{z-index:3;top:1px;transform:none;height:12px}
 .g-rows{position:relative;z-index:1;padding-bottom:6px}
 .g-root .g-group{width:100%;display:flex;align-items:center;gap:7px;border:0;border-top:1px solid var(--edge);background:color-mix(in srgb,var(--tx) 6%,var(--surf));padding:0 10px;font-size:12px;text-align:left;min-height:30px;position:relative}
 .g-group em{font-style:normal;color:var(--sub);font-weight:700}
@@ -272,3 +273,14 @@
 .g-root .g-bar2.dragging .g-hd{background:color-mix(in srgb,var(--c) 55%,transparent)}
 .g-dragtip{position:fixed;z-index:140;pointer-events:none;background:#14202e;color:#fff;border-radius:8px;padding:6px 10px;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.35)}
 body.g-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
+
+/* 期間の予定は細い帯（タスクの棒と見分ける。2026-12-23） */
+.g-span{position:absolute;top:50%;height:4px;margin-top:-2px;background:color-mix(in srgb,var(--evc) 55%,transparent);pointer-events:auto;z-index:1}
+.g-span.from{border-left:3px solid var(--evc);height:12px;margin-top:-6px;background:linear-gradient(transparent 4px,color-mix(in srgb,var(--evc) 55%,transparent) 4px 8px,transparent 8px)}
+.g-span.to{border-right:3px solid var(--evc);height:12px;margin-top:-6px;background:linear-gradient(transparent 4px,color-mix(in srgb,var(--evc) 55%,transparent) 4px 8px,transparent 8px)}
+.g-span b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--surf);border-radius:4px;padding:0 6px;font-size:10px;font-weight:700;color:var(--evc);white-space:nowrap}
+.g-span b.right{left:100%;transform:translate(6px,-50%)}
+.g-span b.left{left:auto;right:100%;transform:translate(-6px,-50%)}
+.g-span.low{top:auto;bottom:3px;margin:0;height:3px;border:0;background:color-mix(in srgb,var(--evc) 65%,transparent)}
+.g-acts{display:flex;gap:8px}.g-acts .g-done{flex:2}.g-acts .g-btn{flex:1;min-height:44px}
+.g-open{min-height:40px}

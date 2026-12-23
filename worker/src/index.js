@@ -1384,10 +1384,15 @@ function createApi(env) {
         else {
           dated = await fetchPageOf_(taskId, 'task', 'DB_TASK のページ');
           const cur = ((dated.properties || {})['実施予定日'] || {}).date;
-          const w = patch.resize ? taskRange_(cur, patch.date, patch.dateEnd) : taskDate_(cur, patch.date, patch.keepTime, patch.dateEnd);
+          let w;
+          if (patch.edit) {   /* 編集画面: 予定日と時刻を書いてから、終了日を画面のとおりにする */
+            const a = taskDate_(cur, patch.date, false), mid = a ? a.date : cur;
+            w = taskRange_(mid, toJst_(mid.start).date, patch.dateEnd) || a;
+          } else w = patch.resize ? taskRange_(cur, patch.date, patch.dateEnd) : taskDate_(cur, patch.date, patch.keepTime, patch.dateEnd);
           if (w) props['実施予定日'] = w;
         }
       }
+      if ('deadline' in patch) props['期限']         = patch.deadline ? { date: { start: checkYmd_(patch.deadline) } } : { date: null };
       if ('kind' in patch)     props['タスク種別']   = patch.kind ? { select: { name: patch.kind } } : { select: null };
       if ('assignee' in patch) props['担当']         = { select: { name: patch.assignee === 'AI' ? 'AI' : '自分' } };
       if ('naiyo' in patch) props['タスク内容'] = { rich_text: patch.naiyo ? [{ text: { content: String(patch.naiyo).slice(0, 2000) } }] : [] };   /* やること（2026-12-18） */

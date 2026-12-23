@@ -231,7 +231,9 @@ function openTaskEditor(id) {
     time: isPlaced(t) ? hhmm2(minToHm(taskMin(t))) : '',
     pj: (t.projectIds || [])[0] || '',
     kind: t.kind || '',
-    naiyo: t.naiyo || ''
+    naiyo: t.naiyo || '',
+    end: t.dateEnd || '',
+    deadline: t.deadline || ''
   };
   var pjSel = init.pj;
 
@@ -279,6 +281,29 @@ function openTaskEditor(id) {
   dt.appendChild(dateIn); dt.appendChild(timeIn); dt.appendChild(noTime);
   pop.appendChild(frow('実施予定', dt));
   pop.appendChild(el('div', 'te-hint', '時刻を空にすると日付だけの予定になり、時間割には出ません。'));
+  /* 終了日と期限（2026-12-23）。予定日を動かすと、終了日も期間の長さを保って付いてくる */
+  var endIn = input('date', init.end, '終了日');
+  var dueIn = input('date', init.deadline, '期限');
+  function clearable(node, label) {
+    var box = el('span', 'te-dt');
+    var x = el('button', 'te-notime', '✕');
+    x.type = 'button'; x.title = label + 'を消す'; x.setAttribute('aria-label', label + 'を消す');
+    x.addEventListener('click', function () { node.value = ''; });
+    box.appendChild(node); box.appendChild(x);
+    return box;
+  }
+  pop.appendChild(frow('終了日', clearable(endIn, '終了日')));
+  var endHint = el('div', 'te-hint', '何日かにわたるタスクだけ入れます。');
+  pop.appendChild(endHint);
+  pop.appendChild(frow('期限', clearable(dueIn, '期限')));
+  var lastDate = init.date;
+  function followEnd() {
+    if (endIn.value && lastDate && dateIn.value)
+      endIn.value = addDays(endIn.value, Math.round((Date.parse(dateIn.value) - Date.parse(lastDate)) / 86400000));
+    if (dateIn.value) lastDate = dateIn.value;
+  }
+  dateIn.addEventListener('change', followEnd);
+  endIn.addEventListener('change', function () { if (dateIn.value) lastDate = dateIn.value; });
 
   /* プロジェクト: 終わっていないものから1つ（文字で絞り込み）。今ついているものが終了済みなら、それも出しておく */
   var pjBox = el('span', 'te-pj');
@@ -337,7 +362,18 @@ function openTaskEditor(id) {
     if (timeIn.value && !dateIn.value) { dateIn.focus(); return; }
     var ch = {};                                       /* 変えた項目だけ */
     if (name !== init.name.trim()) ch.name = name;
-    if (dateIn.value !== init.date || timeIn.value !== init.time) ch.when = { date: dateIn.value || null, time: timeIn.value || null };
+    followEnd();                                       /* change が来ないまま保存しても付いてくる */
+    var end = endIn.value;
+    if (end && (!dateIn.value || end < dateIn.value)) {
+      endHint.textContent = dateIn.value ? '終了日は、予定日と同じか後の日にしてください。' : '終了日を入れるときは、予定日も入れてください。';
+      endHint.classList.add('te-bad');
+      endIn.focus();
+      return;
+    }
+    if (end === dateIn.value) end = '';
+    if (dateIn.value !== init.date || timeIn.value !== init.time || end !== init.end)
+      ch.when = { date: dateIn.value || null, time: timeIn.value || null, end: end || null, edit: !!(end || init.end) };
+    if (dueIn.value !== init.deadline) ch.deadline = dueIn.value || null;
     if (pjSel !== init.pj) ch.projectIds = pjSel ? [pjSel] : [];
     if (kSel.value !== init.kind) ch.kind = kSel.value || null;
     if (naiyoIn.value.trim() !== init.naiyo.trim()) ch.naiyo = naiyoIn.value.trim();
@@ -407,16 +443,16 @@ function saveTaskEdit(id, ch) {
   if ('name' in ch) { patch.name = ch.name; set('name', ch.name); }
   if ('kind' in ch) { patch.kind = ch.kind; set('kind', ch.kind); }
   if ('naiyo' in ch) { patch.naiyo = ch.naiyo; set('naiyo', ch.naiyo); }
+  if ('deadline' in ch) { patch.deadline = ch.deadline; set('deadline', ch.deadline); }
   if ('projectIds' in ch) { patch.projectIds = ch.projectIds; set('projectIds', ch.projectIds); }
   if (ch.when) {
     var min = ch.when.time ? hmToMin(ch.when.time) : null;
-    var moved = { date: t.date, dateEnd: t.dateEnd || null };
-    shiftTaskDay(moved, ch.when.date);
-    set('dateEnd', moved.dateEnd);
+    if (ch.when.edit) set('dateEnd', ch.when.end);     /* 終了日は画面のとおりに */
     set('date', ch.when.date);
     set('time', min != null ? minToHm(min) : null);
     set('period', min != null ? periodAtMin(min) : null);
     patch.date = taskDateValue(t);                     /* 時刻ありは +09:00、空なら日付だけ */
+    if (ch.when.edit) { patch.edit = true; patch.dateEnd = t.dateEnd; }
   }
   function redraw() {
     syncWeekTask(liveTask(t));

@@ -342,9 +342,10 @@ dcApplyLook();
 
     <!-- GTD の中の画面の切り替え（Board／Projects／Check。2026-12-18） -->
     <div class="seg gtd-sub" id="gtd-sub" role="tablist">
-      <button role="tab" data-gmode="gtd">Board</button>
-      <button role="tab" data-gmode="project">Projects</button>
-      <button role="tab" data-gmode="check">Check<span class="mini" id="gtd-sub-n"></span></button>
+      <button role="tab" data-gmode="gtd" data-name="ボード" title="ボード" aria-label="ボード"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h3.200v10H2zM6.400 3h3.200v7H6.400zM10.800 3H14v8.500h-3.200z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="nm">ボード</span></button>
+      <button role="tab" data-gmode="project" data-pjview="time" data-name="タイムライン" title="タイムライン" aria-label="タイムライン"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h6M5 8h7M8 12h6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span class="nm">タイムライン</span></button>
+      <button role="tab" data-gmode="project" data-pjview="card" data-name="プロジェクト" title="プロジェクト" aria-label="プロジェクト"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 2.500h4.500v4.500H2.500zM9 2.500h4.500v4.500H9zM2.500 9h4.500v4.500H2.500zM9 9h4.500v4.500H9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="nm">プロジェクト</span></button>
+      <button role="tab" data-gmode="check" data-name="確認" title="確認" aria-label="確認"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.800a6.200 6.200 0 1 0 0 12.4a6.200 6.200 0 1 0 0-12.4z M5.2 8.2l2 1.9 3.700-3.900" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="nm">確認</span><span class="mini" id="gtd-sub-n"></span></button>
     </div>
     <div class="tab" id="tab-gtd">
       <div id="gtd-root"></div>

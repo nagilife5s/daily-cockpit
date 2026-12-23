@@ -31,7 +31,7 @@
   /* 決まった文から選ぶ */
   function question(a) {
     var t = mergeTarget(a);
-    if (t) return 'これ、前の「' + (t.name.length > 24 ? t.name.slice(0, 23) + '…' : t.name) + '」にまとめとくね？';
+    if (t) return 'これ、前の「' + t.name + '」にまとめとくね？';
     return a.kubun === '補足' ? 'これ、付け足していい？' : 'これ、入れていい？';
   }
 
@@ -673,8 +673,8 @@
     '.ap-text{font-size:12.5px;line-height:1.5;color:var(--ink-2)}',
     '.ap-row{display:flex;gap:7px;margin-top:2px}',
     '.ap-key{flex:none;min-width:3.6em;font-size:11px;color:var(--ink-3);line-height:1.7}',
-    '.ap-val{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}',
-    '.ap-card.full .ap-val{display:block;-webkit-line-clamp:unset}',
+    /* やること・終わりは最後まで出す（長いときはカードの中で送る。2026-12-23） */
+    '.ap-val{min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}',
     '.ap-small{font-size:11px;color:var(--ink-3)}',
     '.ap-choose{display:flex;align-items:center;gap:6px;margin-top:7px;flex-wrap:wrap}',
     '.ap-btn.ap-seg{display:flex;flex-direction:column;align-items:center;line-height:1.25;padding:4px 10px;border-radius:10px;border-width:2px}',

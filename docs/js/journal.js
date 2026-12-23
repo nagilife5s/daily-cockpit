@@ -386,7 +386,8 @@ function refresh() {
     var m = (state.mode === 'project' || state.mode === 'check') ? 'gtd' : state.mode;
     b.setAttribute('aria-selected', String(b.dataset.mode === m));
   });
-  $all('#gtd-sub button').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.gmode === state.mode)); });
+  var pv = window.Gantt ? lsGetSafe('dc.pjView', 'time') : 'card';
+  $all('#gtd-sub button').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.gmode === state.mode && (!b.dataset.pjview || b.dataset.pjview === pv))); });
   var gsn = $('#gtd-sub-n'), gcn = (typeof checkCount === 'function') ? checkCount() : 0;
   if (gsn) gsn.textContent = gcn ? gcn + '件' : '';
   udeSay();

@@ -117,20 +117,9 @@ function renderProjectTab() {
   else renderProjectHome(root);
 }
 
-/* 一覧の見せ方: タイムライン（js/gantt.js）か、今までのカード。選んだ方を端末に覚える */
+/* 一覧の見せ方: タイムライン（js/gantt.js）か、今までのカード。選んだ方を端末に覚える（切り替えは上の #gtd-sub） */
 function renderProjectHome(root) {
   var view = window.Gantt ? lsGetSafe('dc.pjView', 'time') : 'card';
-  if (window.Gantt) {
-    var sw = el('div', 'seg pj-view');
-    sw.setAttribute('role', 'group');
-    [['time', 'タイムライン'], ['card', 'カード']].forEach(function (v) {
-      var b = el('button', null, v[1]);
-      b.setAttribute('aria-pressed', String(view === v[0]));
-      b.addEventListener('click', function () { lsSetSafe('dc.pjView', v[0]); renderProjectTab(); });
-      sw.appendChild(b);
-    });
-    root.appendChild(sw);
-  }
   if (view === 'time') {
     var box = el('div');
     root.appendChild(box);

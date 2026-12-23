@@ -281,7 +281,14 @@ $('#tabs').addEventListener('click', function (e) {
 /* GTD の中の画面の切り替え（タブを押したときと同じ読み直しをする） */
 $('#gtd-sub').addEventListener('click', function (e) {
   var b = e.target.closest('button[data-gmode]');
-  if (!b || b.dataset.gmode === state.mode) return;
+  if (!b) return;
+  var pv = b.dataset.pjview;
+  if (pv) {
+    var same = b.dataset.gmode === state.mode && lsGetSafe('dc.pjView', 'time') === pv && !state.projectId;
+    lsSetSafe('dc.pjView', pv); state.projectId = null;
+    if (same) return;
+    if (state.mode === 'project') { refresh(); return; }
+  } else if (b.dataset.gmode === state.mode) return;
   if (b.dataset.gmode === 'check') { openCheck(); return; }
   state.mode = b.dataset.gmode;
   if (state.mode === 'project') { state.projects = null; state.projectBodies = {}; state.projectDetail = {}; state.pjAddOpen = false; }
@@ -358,3 +365,25 @@ function onGridModeClick(e) {
     ensureSchoolWide();
   });
 }
+
+/* 絵だけのボタンの名前を確かめる（指の端末は長押し。マウスは title で出る。2026-12-23） */
+(function () {
+  var t = null, tip = null, held = false;
+  function hide() { clearTimeout(t); if (tip) { tip.remove(); tip = null; } }
+  document.addEventListener('pointerdown', function (e) {
+    held = false;
+    var b = e.pointerType !== 'mouse' && e.target.closest && e.target.closest('[data-name]');
+    if (!b) return;
+    t = setTimeout(function () {
+      held = true;
+      var r = b.getBoundingClientRect();
+      tip = document.createElement('div'); tip.className = 'nametip'; tip.textContent = b.dataset.name;
+      document.body.appendChild(tip);
+      tip.style.left = Math.max(4, Math.min(innerWidth - tip.offsetWidth - 4, r.left + r.width / 2 - tip.offsetWidth / 2)) + 'px';
+      tip.style.top = (r.bottom + 6) + 'px';
+    }, 450);
+  }, true);
+  ['pointerup', 'pointercancel', 'scroll'].forEach(function (k) { document.addEventListener(k, function () { clearTimeout(t); setTimeout(hide, 900); }, true); });
+  /* 長押しで名前を見ただけのときは、押したことにしない */
+  document.addEventListener('click', function (e) { if (held && e.target.closest('[data-name]')) { e.stopPropagation(); e.preventDefault(); } held = false; }, true);
+})();

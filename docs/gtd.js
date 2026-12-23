@@ -101,7 +101,9 @@
   function aiFor(t) { var id = norm(t.id), l = aiItems(); for (var i = 0; i < l.length; i++) if ((l[i].tasks || []).indexOf(id) >= 0) return l[i]; return null; }
   function aiLoose() {   /* タスクにつながっていないAIの仕事（AUTOPILOT に1枚ずつ出す） */
     var ids = {}; all().forEach(function (t) { if (colOf(t)) ids[norm(t.id)] = 1; });
-    return aiItems().filter(function (a) { return !(a.tasks || []).some(function (x) { return ids[x]; }); });
+    /* 名前の無い仕事は、カードにしない（2026-12-23）。項目を作っていない会話は、Mac が中身を送らないので、
+       何の仕事か分からず、ここから何もできない。動いていることは上の件数の印に出る */
+    return aiItems().filter(function (a) { return a.title && !(a.tasks || []).some(function (x) { return ids[x]; }); });
   }
   function sampleAi() {
     var n = Date.now();

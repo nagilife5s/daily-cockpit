@@ -16,7 +16,9 @@ var Gantt = (function () {
   var BREAKS = [['2026-12-26', '2027-01-08']];
   var CLOSED = [['2026-12-29', '2027-01-03']];
 
-  var S = { weeks: 0, offset: 0, flag: null, open: {}, fold: { stuck: true }, mopen: {}, tray: false, sheet: null, mtab: 'day', mday: null };
+  var S = { weeks: 0, offset: 0, flag: null, open: {}, fold: { stuck: true }, mopen: {}, tray: false, sheet: null, mtab: 'day', mday: null, done: false };
+  try { S.done = localStorage.getItem('dc.ganttDone') === '1'; } catch (e) {}
+  var seen = function (t) { return S.done || !t.done; };       /* 表に出すタスク（完了は切り替えで） */
   var box = null;                   /* 描く場所（#project-root の中） */
   var M = null;                     /* 今の描画で使うデータ */
 
@@ -45,7 +47,10 @@ var Gantt = (function () {
     q: '<circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.6 2"/><path d="M8 4.8v6.4M4.8 8h6.4" stroke="currentColor" stroke-width="1.8"/>',
     tray: '<path d="M2 9.5 4 3h8l2 6.5V13H2z M2 9.5h3.5l1 1.8h3l1-1.8H14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
     check: '<path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
-    play: '<path d="M4.500 2.500 13 8l-8.500 5.500z" fill="currentColor"/>'
+    play: '<path d="M4.500 2.500 13 8l-8.500 5.500z" fill="currentColor"/>',
+    all: '<path d="M8 2 14.500 5.500 8 9 1.500 5.500z M2 8.600 8 11.800l6-3.200 M2 11.200 8 14.400l6-3.200" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linejoin="round"/>',
+    work: '<path d="M2 5.500h12v8H2z M5.800 5.500V3h4.400v2.500 M2 9h12" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linejoin="round"/>',
+    home: '<path d="M2 7.500 8 2.500l6 5 M3.800 6.500V13.500h8.400V6.500" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linejoin="round" stroke-linecap="round"/>'
   };
   var isPhone = function () { return innerWidth < 700; };
   var tail = function (s) { return String(s || '').split('｜').pop() || String(s || ''); };
@@ -184,12 +189,22 @@ var Gantt = (function () {
       return h('button', { 'aria-pressed': String(cur === x[0]), onclick: function () { on(x[0]); redraw(); } }, x[1]);
     }));
   }
-  var kindSeg = function () { return seg(M.kf, [['all', 'すべて'], ['仕事', '仕事'], ['プライベート', '家']], function (v) { lsSetSafe('dc.pjKind', v); }); };
+  var kindSeg = function () {
+    return h('div', { class: 'seg g-kinds', role: 'group', 'aria-label': '種類' }, [['all', 'すべて', I.all], ['仕事', '仕事', I.work], ['プライベート', '家', I.home]].map(function (x) {
+      var on = M.kf === x[0];
+      return h('button', { 'aria-pressed': String(on), 'aria-label': x[1], title: x[1], 'data-name': x[1], onclick: function () { lsSetSafe('dc.pjKind', x[0]); redraw(); } }, [svg(x[2]), on ? h('span', {}, x[1]) : null]);
+    }));
+  };
+  var doneBtn = function () {
+    var label = S.done ? '完了したタスクも表示中（押すと隠す）' : '完了したタスクは隠しています（押すと出す）';
+    return h('button', { class: 'g-btn g-donebtn' + (S.done ? ' on' : ''), title: label, 'aria-label': label, 'data-name': S.done ? '完了も表示中' : '完了を表示', 'aria-pressed': String(S.done),
+      onclick: function () { S.done = !S.done; lsSetSafe('dc.ganttDone', S.done ? '1' : '0'); redraw(); } }, [svg(I.check), S.done ? h('span', {}, '完了') : null]);
+  };
   function flagChips() {
     var all = M.projects.filter(kindOk).map(info);
     return h('div', { class: 'g-flags' }, [['hot', I.flag, '要注意'], ['stuck', I.moon, '止まっている']].map(function (f) {
       var n = all.filter(function (i) { return group(i) === f[0]; }).length;
-      return h('button', { class: 'g-flag ' + f[0] + (S.flag === f[0] ? ' on' : ''), title: f[2], 'aria-label': f[2] + ' ' + n + '件', 'aria-pressed': String(S.flag === f[0]),
+      return h('button', { class: 'g-flag ' + f[0] + (S.flag === f[0] ? ' on' : ''), title: f[2], 'data-name': f[2], 'aria-label': f[2] + ' ' + n + '件', 'aria-pressed': String(S.flag === f[0]),
         onclick: function () { S.flag = S.flag === f[0] ? null : f[0]; if (S.flag) S.fold[S.flag] = false; if (isPhone() && S.flag) S.mtab = 'pj'; redraw(); } }, [svg(f[1]), h('b', {}, n)]);
     }));
   }
@@ -198,8 +213,8 @@ var Gantt = (function () {
   function controls() {
     var ranges = [[2, '2週'], [4, '4週']]; if (innerWidth >= 1000) ranges.push([8, '8週']);
     var nUn = undatedCount();
-    return h('div', { class: 'g-bar' }, [kindSeg(), flagChips(),
-      h('button', { class: 'g-btn g-traybtn' + (S.tray ? ' on' : ''), title: '日付がまだのタスク', 'aria-label': '日付がまだ ' + nUn + '件', 'aria-pressed': String(S.tray), onclick: function () { S.tray = !S.tray; redraw(); } }, [svg(I.tray), h('b', {}, nUn)]),
+    return h('div', { class: 'g-bar' }, [kindSeg(), flagChips(), doneBtn(),
+      h('button', { class: 'g-btn g-traybtn' + (S.tray ? ' on' : ''), title: '日付がまだのタスク', 'data-name': '日付がまだ', 'aria-label': '日付がまだ ' + nUn + '件', 'aria-pressed': String(S.tray), onclick: function () { S.tray = !S.tray; redraw(); } }, [svg(I.tray), h('b', {}, nUn)]),
       h('div', { class: 'g-range' }, [
         h('div', { class: 'g-nav' }, [
           h('button', { class: 'g-btn', 'aria-label': '前の週', onclick: function () { S.offset--; redraw(); } }, '‹'),
@@ -226,8 +241,6 @@ var Gantt = (function () {
       !today.length ? h('span', { class: 'g-none' }, '今日のタスクはありません') : null,
       late ? h('span', { class: 'bd late', title: '期限が今日か過ぎた ' + late + '件' }, [svg(I.flag), late]) : null,
       old ? h('span', { class: 'bd carry', title: '予定日が過ぎた ' + old + '件' }, '持ち越し ' + old) : null,
-      h('span', { class: 'g-sp' }),
-      h('button', { class: 'g-btn g-toboard', onclick: function () { var b = document.querySelector('[data-gmode="gtd"]'); if (b) b.click(); } }, 'Board ›')
     ]);
   }
   function notice() {
@@ -327,7 +340,7 @@ var Gantt = (function () {
     var i = info(p), open = !!S.open[p.id] && !M.weekly, rows = [];
     var toggle = function () { S.open[p.id] = !S.open[p.id]; redraw(); };
     var sub = i.next ? '→ ' + tail(i.next.name) : i.none ? '次の一手がない' : '日付がまだ';
-    var mine = M.tasks.filter(function (t) { return t.p === p.id && (t.s != null || (t.due != null && !t.done)); })
+    var mine = M.tasks.filter(function (t) { return t.p === p.id && seen(t) && (t.s != null || (t.due != null && !t.done)); })
       .sort(function (a, b) { return (a.s == null ? a.due : a.s) - (b.s == null ? b.due : b.s); });
     var dated = mine.filter(function (t) { return t.s != null; });
     var evs = M.events.filter(function (e) { return e.p === p.id && inView(e.s, e.e); }).sort(function (a, b) { return a.s - b.s; });
@@ -474,7 +487,7 @@ var Gantt = (function () {
     for (var n = first; n < first + 14; n++) {
       if (n < M.today && first <= M.today) continue;
       (function (n) {
-        var l = load(n), ts = l.tasks.filter(ok), evs = startsOn(n, Math.max(first, first <= M.today ? M.today : first));
+        var l = load(n), ts = l.tasks.filter(ok).filter(seen), evs = startsOn(n, Math.max(first, first <= M.today ? M.today : first));
         out.push(fold(n, [h('b', { class: dcls(n) }, mdw(n)), n === M.today ? h('span', { class: 'now' }, '今日') : null, M.cal.holiday(n) ? h('small', {}, '祝日') : null, h('span', { class: 'g-sp' }),
           evs.length ? h('span', { class: 'g-cnt ev' }, [svg(I.ev), evs.length]) : null,
           ts.length ? h('span', { class: 'g-cnt' }, ts.length + '件') : null, l.over ? h('span', { class: 'over' }, '+' + l.over) : null],
@@ -511,7 +524,7 @@ var Gantt = (function () {
         h('div', { class: 'seg g-mtabs' }, [tab('day', '日'), tab('pj', 'プロジェクト'), tab('tray', String(undatedCount()), I.tray, '日付がまだ')]),
         h('button', { class: 'g-btn', onclick: function () { S.mopen = {}; goDay(M.today); } }, '今日')
       ]),
-      h('div', { class: 'g-bar' }, [kindSeg(), flagChips()]),
+      h('div', { class: 'g-bar' }, [kindSeg(), flagChips(), doneBtn()]),
       notice(),
       S.mtab === 'day' ? mDay() : S.mtab === 'pj' ? mProjects() : h('div', { class: 'g-mlist' }, undatedList())
     ];
@@ -605,7 +618,7 @@ var Gantt = (function () {
       h('h2', { class: dcls(n) }, mdw(n) + (M.cal.holiday(n) ? ' 祝日' : M.cal.school(n) ? '' : ' 休み')),
       h('div', { class: 'g-facts' }, [fact('予定のコマ', l.known ? l.used : '―'), fact('使える枠', l.known ? l.slots : '―'), fact('タスク', l.count), fact('はみ出し', l.over ? '+' + l.over : 0, l.over ? 'over' : '')]),
       l.events.map(function (e) { return h('div', { class: 'g-mev' }, [svg(I.ev), evName(e)]); }),
-      l.tasks.map(function (t) {
+      l.tasks.filter(seen).map(function (t) {
         return h('div', { class: 'g-srow' }, [h('button', { class: 'tn', onclick: function () { openSheet({ type: 'task', id: t.id }); } }, [h('span', { class: 'g-ic' }, t.p ? M.P[t.p].icon : '・'), tail(t.name)])]);
       }),
       !l.tasks.length ? h('p', { class: 'g-none' }, 'タスクはありません') : null

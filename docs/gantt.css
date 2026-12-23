@@ -28,6 +28,8 @@
 .g-root .g-btn.on,.g-root .g-flag.on{background:var(--tx);border-color:var(--tx);color:var(--surf)}
 .g-root button:active{transform:translateY(1px)}
 .g-flags{display:flex;gap:4px}
+.g-root .g-kinds button{display:inline-flex;align-items:center;gap:5px;min-width:36px;justify-content:center}
+.g-kinds .gi,.g-donebtn .gi{width:15px;height:15px}
 .g-root .g-flag.hot{color:var(--redtx)}.g-root .g-flag.stuck{color:var(--sub)}.g-root .g-flag.on{color:var(--surf)}
 .g-nav{display:flex;gap:3px}.g-range{display:flex;gap:8px;margin-left:auto}
 

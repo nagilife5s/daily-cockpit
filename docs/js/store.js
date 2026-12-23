@@ -45,8 +45,9 @@ var Store = {
      楽観更新（ローカルは書き換え済み）。書き込みは enqueueWrite で直列化し、
      失敗したら知らせて Notion の状態を取り直す（画面と Notion のずれを残さない） */
   updateTask: function (id, patch, done, fail) { enqueueWrite('updateTask', [id, patch], done, fail); },
-  updateTasks: function (items) { enqueueWrite('updateTasks', [items]); },
-  updateOrders: function (pairs) { enqueueWrite('updateOrders', [pairs]); },
+  /* Worker は1回の呼び出しで Notion に約50回までしか届かないので、分けて送る（2026-12-24） */
+  updateTasks: function (items) { for (var i = 0; i < items.length; i += 20) enqueueWrite('updateTasks', [items.slice(i, i + 20)]); },
+  updateOrders: function (pairs) { for (var i = 0; i < pairs.length; i += 40) enqueueWrite('updateOrders', [pairs.slice(i, i + 40)]); },
   /* タスクの新規作成（2026-09-15）。Notion のページ ID が要るので、done に作成済みタスクが返る */
   createTask: function (data, done) {
     if (IS_GAS) { enqueueWrite('createTask', [data], done); return; }
@@ -296,6 +297,7 @@ var Store = {
   }
 };
 function onSaveFail(err) {
+  if (err && err.queued) return;   /* 下の帯「保存できていない」に出ている */
   alert('Notion への保存に失敗しました。電波状況を確認して、もう一度操作してください。\n' +
         (err && err.message ? err.message : ''));
 }
@@ -304,9 +306,10 @@ function onSaveFail(err) {
    1本の Promise チェーンで直列化する。失敗時は onSaveFail → 週を取り直して画面を Notion に合わせる */
 var writeQueue = Promise.resolve();
 var writeEpoch = 0;        /* 書き込みを積むたびに増やす。読み込み中に書き込みがあったか（古い応答で上書きしないため）の目印 */
-function gasRun(fn, args) {
+function gasRun(fn, args, meta) {
   return new Promise(function (resolve, reject) {
     var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+    if (meta && r.withMeta) r = r.withMeta(meta);
     r[fn].apply(r, args);
   });
 }
@@ -314,8 +317,16 @@ function enqueueWrite(fn, args, done, fail) {
   writeEpoch++;
   writeQueue = writeQueue
     .then(function () { return IS_GAS ? gasRun(fn, args) : null; })
-    .then(function (res) { if (done) done(res); },
-          function (err) { if (fail) { fail(err); return; } onSaveFail(err); reloadWeek(); });
+    .then(function (res) {
+      savedLater(fn, args);
+      if (res && res.task) noteServerTasks([res.task]);
+      if (done) done(res);
+    }, function (err) {
+      if (err) err.queued = true;
+      addUnsaved(fn, args, err);
+      if (fail) { fail(err); return; }
+      loadWeek(state.weekStart, { quiet: true });
+    });
   return writeQueue;
 }
 function emptyWeek(weekStart) {

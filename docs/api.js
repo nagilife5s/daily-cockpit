@@ -62,35 +62,48 @@
     return askKey(retried ? '合言葉が違うようです。もう一度入力してください' : 'daily-cockpit の合言葉を入力してください');
   }
 
-  function call(fn, args, retried) {
+  var SLOW_WRITES = { updateTasks: 1, updateOrders: 1, setLessonSeqs: 1 };   /* まとめて書くものは長く待つ */
+  function limitMs(fn) {
+    if (SLOW_WRITES[fn]) return 90000;
+    return /^(update|create|delete|check|set|answer|request)/.test(fn) ? 20000 : 40000;
+  }
+  function call(fn, args, retried, meta) {
     var base = lsGet('dc.apiBase') || API_BASE;
     return getKey(retried).then(function (key) {
+      var ctl = window.AbortController ? new AbortController() : null;
+      var timer = ctl && setTimeout(function () { ctl.abort(); }, limitMs(fn));
+      var done = function () { if (timer) clearTimeout(timer); };
       return fetch(base + '/api/' + fn, {
         method: 'POST',
+        signal: ctl ? ctl.signal : undefined,
         headers: { 'Content-Type': 'application/json', 'X-Cockpit-Key': encodeURIComponent(key)  /* 日本語の合言葉でも送れるように */ },
-        body: JSON.stringify({ args: args })
+        body: JSON.stringify(Object.assign({ args: args }, meta || {}))
       }).then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (js) {
           if (res.status === 401 && !retried) {
             if (lsGet('dc.key') === key) lsSet('dc.key', null);   /* 入れ直した新しい合言葉は消さない */
-            return call(fn, args, true);
+            return call(fn, args, true, meta);
           }
           if (!res.ok) throw new Error(js.error || ('通信エラー (' + res.status + ')'));
           return js.result;
         });
+      }).then(function (r) { done(); return r; }, function (e) {
+        done();
+        throw ctl && ctl.signal.aborted ? new Error('返事がありません（通信を打ち切りました）') : e;
       });
     });
   }
 
-  function runner(ok, ng) {
+  function runner(ok, ng, meta) {
     return new Proxy({}, {
       get: function (_, name) {
-        if (name === 'withSuccessHandler') return function (f) { return runner(f, ng); };
-        if (name === 'withFailureHandler') return function (f) { return runner(ok, f); };
+        if (name === 'withSuccessHandler') return function (f) { return runner(f, ng, meta); };
+        if (name === 'withFailureHandler') return function (f) { return runner(ok, f, meta); };
+        if (name === 'withMeta') return function (m) { return runner(ok, ng, m); };
         if (typeof name !== 'string') return undefined;
         return function () {
           var args = Array.prototype.slice.call(arguments);
-          call(name, args).then(
+          call(name, args, false, meta).then(
             function (r) { if (ok) ok(r); },
             function (e) { if (ng) ng(e); else console.error(e); }
           );

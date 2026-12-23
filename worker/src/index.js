@@ -137,6 +137,7 @@ export default {
             await addReqResult_(env, { id: a.id, task: a.task, ok: ok, at: Date.now() });
           } catch (e) { console.error('[takeRequest] ' + String((e && e.message) || e)); stay.push(a.id); }
         }
+        list = await loadAns_(env);   /* Notion を書いている間に押された分を、消さないように読み直す（2026-12-24） */
         const left = list.filter(function (a) { return ack.indexOf(a.id) < 0 || stay.indexOf(a.id) >= 0; });
         if (left.length !== list.length) { await env.AINOW.put('answers', JSON.stringify(left)); list = left; }
       }
@@ -168,15 +169,21 @@ export default {
     const fn = m[1];
     if (PUBLIC_FNS.indexOf(fn) < 0) return json_({ error: 'unknown function: ' + fn }, 404, cors);
 
-    let args = [];
+    let args = [], guard = null, dedupe = null;
     try {
       const body = await request.json();
       if (body && Array.isArray(body.args)) args = body.args;
+      if (body && body.guard) guard = body.guard;
+      if (body && body.dedupe) dedupe = body.dedupe;
     } catch (e) { /* 引数なし */ }
 
     try {
       const api = createApi(env);
-      const result = await api[fn](...args);
+      /* 送り直し（2026-12-24）: 失敗したあとに別の所で変わったページには、古い内容を書かない */
+      if (guard && await api.changedSince_(guard)) return json_({ result: { conflict: true } }, 200, cors);
+      /* 追加の送り直し: 実はもう作られていたら、2つ目を作らない */
+      let result = dedupe && (fn === 'createTask' || fn === 'createLesson') ? await api.findCreated_(fn, args[0], dedupe) : null;
+      if (!result) result = await api[fn](...args);
       return json_({ result: result === undefined ? null : result }, 200, cors);
     } catch (e) {
       console.error('[' + fn + '] ' + String((e && e.message) || e));   /* wrangler tail で原因を追えるように */
@@ -819,6 +826,32 @@ function createApi(env) {
       return all('error');
     }
   }
+  /* guard.since（ミリ秒）より後の分に、ページが変わっていたら true。Notion の更新時刻は分の単位 */
+  async function changedSince_(guard) {
+    const since = Math.floor(Number(guard && guard.since) / 60000) * 60000;
+    if (!(since > 0)) return false;
+    let pages = [];
+    if (guard.date) pages = await queryAll_('journal', { filter: dateRange_('日付', String(guard.date), String(guard.date)) });
+    else if (guard.id) {
+      const r = await request_('https://api.notion.com/v1/pages/' + assertId_(guard.id), 'get', null, '2022-06-28');
+      if (!r.ok || !r.json) throw new Error('今の内容を読めませんでした (' + r.code + ')');
+      pages = [r.json];
+    }
+    return pages.some(function (pg) { return Date.parse(pg.last_edited_time) > since; });
+  }
+  /* 同じ名前のものが、最初に送ったころより後にできていれば、それを返す */
+  async function findCreated_(fn, data, dedupe) {
+    const name = String((data && data.name) || '').trim().slice(0, 2000);
+    const since = Number(dedupe && dedupe.since);
+    if (!name || !(since > 0)) return null;
+    const task = fn === 'createTask';
+    const rows = await queryAll_(task ? 'task' : 'nagi', { filter: { and: [
+      { property: task ? '名前' : 'Name', title: { equals: name } },
+      { timestamp: 'created_time', created_time: { on_or_after: new Date(Math.floor(since / 60000) * 60000).toISOString() } }
+    ] } }, 1);
+    if (!rows.length) return null;
+    return task ? mapTask_(rows[0]) : { ok: true, id: rows[0].id };
+  }
   async function patchPage_(id, body, failLabel) {
     const r = await request_('https://api.notion.com/v1/pages/' + id, 'patch', body, '2022-06-28');
     if (!r.ok) throw new Error(failLabel + ' (' + r.code + '): ' + String(r.text).slice(0, 300));
@@ -1056,10 +1089,11 @@ function createApi(env) {
 
     async getMonth(ym) {
       if (!/^\d{4}-\d{2}$/.test(String(ym))) throw new Error('ym が不正です: ' + ym);
-      const lo = addDays_(ym + '-01', -1);
+      /* 前の月に始まって続いている予定も出すので、2か月前から読む（2026-12-24） */
+      const lo = addDays_(ym + '-01', -62);
       const hi = addMonths_(ym, 1) + '-01';
       const events = (await queryAll_('nagi', { filter: dateRange_('日付', lo, hi), sorts: [{ property: '日付', direction: 'ascending' }] }))
-        .map(mapLesson_).filter(r => r && r.date.slice(0, 7) === ym);
+        .map(mapLesson_).filter(r => r && (r.date.slice(0, 7) === ym || (r.date < ym + '-01' && r.endDate >= ym + '-01')));
       return { ym, events };
     },
 
@@ -1451,7 +1485,20 @@ function createApi(env) {
         props['担当AI'] = ai ? { select: { name: ai } } : { select: null };
       }
       if ('spentMin' in patch) props['累積実績(分)'] = { number: patch.spentMin == null ? null : Number(patch.spentMin) };
-      if ('sessionStart' in patch) {
+      /* 計測の分を今の値に足す（2026-12-24）。from はその計測を始めた時刻。
+         もう別の端末で締めていたら（開始の欄が違う）、足さないし、開始の欄にも触らない */
+      let skipSession = false;
+      if (patch.spent) {
+        const cur = (await fetchPageOf_(taskId, 'task', 'DB_TASK のページ')).properties || {};
+        /* 開始の欄は、状態が何であっても読む */
+        const now = { startedAt: Date.parse(propDateRaw_(cur['セッション開始']) || '') || null, spentMin: propNumber_(cur['累積実績(分)']) || 0 };
+        const min = function (ms) { return ms ? Math.floor(Number(ms) / 60000) : null; };
+        const add = Math.round(Number(patch.spent.add) || 0);
+        if (min(now.startedAt) === min(patch.spent.from)) {
+          if (add) props['累積実績(分)'] = { number: Math.max(0, (now.spentMin || 0) + Math.max(-1440, Math.min(1440, add))) };
+        } else skipSession = true;
+      }
+      if ('sessionStart' in patch && !skipSession) {
         props['セッション開始'] = patch.sessionStart ? { date: { start: String(patch.sessionStart) } } : { date: null };
       }
       if ('order' in patch)    props['並び順']       = { number: patch.order == null ? null : Number(patch.order) };
@@ -1486,6 +1533,8 @@ function createApi(env) {
       if (data.date) props['実施予定日'] = { date: { start: String(data.date) } };
       if (data.kind) props['タスク種別'] = { select: { name: String(data.kind) } };
       if (data.assignee === 'AI') props['担当'] = { select: { name: 'AI' } };
+      const pids = (data.projectIds || []).map(String).filter(x => /^[0-9a-f-]{32,36}$/i.test(x)).slice(0, 5);
+      if (pids.length) props['PROJECT'] = { relation: pids.map(id => ({ id })) };
       const r = await request_('https://api.notion.com/v1/pages', 'post',
                                { parent: { database_id: NOTION_DS.task.db }, properties: props }, '2022-06-28');
       if (!r.ok) throw new Error('タスクの作成に失敗しました (' + r.code + '): ' + String(r.text).slice(0, 300));
@@ -1555,6 +1604,8 @@ function createApi(env) {
 
     /* Mac が届け終えた「おねがい」を Notion に写す。画面からは呼べない（PUBLIC_FNS に入れない） */
     stampTimes_,
+    changedSince_,
+    findCreated_,
     async takeRequest_(task) {
       const t = await readTask_(task);
       if (t.assignee === 'AI' || t.status === 'Done') return;   /* もう写した・うでまるが担当へ渡したあとは触らない */

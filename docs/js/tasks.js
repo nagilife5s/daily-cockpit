@@ -96,7 +96,7 @@ function saveDates(t, patch, snap, onFail) {
     rerenderTasks();
     if (onFail) onFail(snap);
     onSaveFail(err);
-    reloadWeek();
+    loadWeek(state.weekStart, { quiet: true });
   });
 }
 /* 期間の長さを変える（タイムラインの棒の端）。予定日と最後の日を指定どおりにする。時刻は残る */
@@ -170,18 +170,25 @@ function fmtMin(m) {
   if (m < 60) return m + '分';
   return (m % 60 === 0) ? (m / 60) + 'h' : Math.floor(m / 60) + 'h' + (m % 60) + '分';
 }
-function settleSession(t) {   /* 進行中の経過を累積に確定する */
+/* 進行中の経過を累積に確定する。戻り値は Notion に送る分。
+   合計ではなく「この計測（from から）の分」を送り、Worker が今の値に足す（別の端末で足した時間を消さない） */
+function settleSession(t) {
+  var patch = {};
   if (t.status === 'In Progress' && t.startedAt) {
-    t.spentMin = (t.spentMin || 0) + Math.max(1, sessionElapsed(t));
+    var add = Math.max(1, sessionElapsed(t));
+    t.spentMin = (t.spentMin || 0) + add;
+    patch.spent = { add: add, from: t.startedAt };
+    patch.sessionStart = null;
   }
   t.startedAt = null;
+  return patch;
 }
 /* ▶開始: セッション開始（Notion の専用列）に今を書く。⏸中断・✅完了: 経過を累積に足して列を空にする。
    Notion 側の 開始日時/終了日時 は触らない（README §5） */
 function startTask(t)  { t = liveTask(t); t.status = 'In Progress'; t.startedAt = Date.now(); syncWeekTask(t);
                          Store.updateTask(t.id, { status: 'In Progress', sessionStart: jstIso(t.startedAt) }); rerenderTasks(); }
-function pauseTask(t)  { t = liveTask(t); settleSession(t); t.status = '中断'; syncWeekTask(t);
-                         Store.updateTask(t.id, { status: '中断', spentMin: t.spentMin || 0, sessionStart: null }); rerenderTasks(); }
+function pauseTask(t)  { t = liveTask(t); var p = settleSession(t); t.status = '中断'; syncWeekTask(t);
+                         Store.updateTask(t.id, Object.assign({ status: '中断' }, p)); rerenderTasks(); }
 
 /* ==== Journey: 今日の進捗ゲージと完了の演出（2026-10-23） ==== */
 /* ==== ゲーム要素（2026-10-26）。経験値・レベル・連続クリア・演出・効果音。記録は端末の localStorage ====
@@ -328,8 +335,8 @@ function celebrate(t, aw) {
   if (g) { g.classList.remove('pulse'); void g.offsetWidth; g.classList.add('pulse'); }
 }
 
-function finishTask(t, soon) { t = liveTask(t); var snap = taskSnap(t); settleSession(t); t.status = 'Done'; t.doneDate = realToday(); syncWeekTask(t);
-                         Store.updateTask(t.id, { status: 'Done', spentMin: t.spentMin || 0, sessionStart: null }); var aw = awardExp(t); trackClear(t.date);
+function finishTask(t, soon) { t = liveTask(t); var snap = taskSnap(t); var p = settleSession(t); t.status = 'Done'; t.doneDate = realToday(); syncWeekTask(t);
+                         Store.updateTask(t.id, Object.assign({ status: 'Done' }, p)); var aw = awardExp(t); trackClear(t.date);
                          if (soon) rerenderTasksSoon(function () { celebrate(t, aw); }); else { rerenderTasks(); celebrate(t, aw); }
                          showToast('「' + t.name + '」を完了にしました', function () { restoreTask(t, snap); }); }
 
@@ -373,12 +380,17 @@ function syncWeekTask(t) {    /* 週グリッド用の写しを合わせる（�
 }
 function restoreTask(t, snap) {
   t = liveTask(t);
+  var back = (snap.spentMin || 0) - (t.spentMin || 0), wasAt = t.startedAt || null;
   t.status = snap.status; t.date = snap.date; t.dateEnd = snap.dateEnd; t.period = snap.period; t.time = snap.time || null; t.kind = snap.kind;
   t.spentMin = snap.spentMin; t.startedAt = snap.startedAt;
   if (snap.assignee) t.assignee = snap.assignee;
   syncWeekTask(t);
-  Store.updateTask(t.id, { assignee: t.assignee || '自分', status: t.status, date: taskDateValue(t), dateEnd: t.dateEnd || null, kind: t.kind, spentMin: t.spentMin,
-                           sessionStart: t.startedAt ? jstIso(t.startedAt) : null });
+  var p = { assignee: t.assignee || '自分', status: t.status, date: taskDateValue(t), dateEnd: t.dateEnd || null, kind: t.kind };
+  if (back || wasAt !== (t.startedAt || null)) {   /* 時間の記録も、差の分だけを戻す */
+    p.spent = { add: back, from: wasAt };
+    p.sessionStart = t.startedAt ? jstIso(t.startedAt) : null;
+  }
+  Store.updateTask(t.id, p);
   rerenderTasks();
 }
 

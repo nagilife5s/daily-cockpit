@@ -41,7 +41,7 @@
     if (R.querySelector('.oneadd') || !R.querySelector('.gmain')) return;
     var f = quickAddForm('タスクを追加（Enter）', addTask);
     f.classList.add('oneadd');
-    R.insertBefore(f, R.firstChild);
+    (R.querySelector('.addslot') || R).appendChild(f);
     f.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !e.isComposing) { e.stopPropagation(); closeAdd(); } });
     f.addEventListener('submit', function () { if (!f.querySelector('input').value.trim()) closeAdd(); });
   }
@@ -54,7 +54,7 @@
     var day = window.GTD.dayT(), sel = window.GTD.pick();
     var top = DUMMY_TASKS.reduce(function (m, t) { return t.order != null && t.order < m ? t.order : m; }, 0) - 1;
     showToast('「' + name + '」を作成中…');
-    Store.createTask({ name: name, date: day, kind: NEW_TASK_KIND, assignee: '自分' }, function (c) {
+    Store.createTask({ name: name, date: day, kind: NEW_TASK_KIND, assignee: '自分', projectIds: sel ? [sel] : [] }, function (c) {
       if (!c || !c.id) return;
       if (!DUMMY_TASKS.some(function (x) { return x.id === c.id; })) DUMMY_TASKS.push(c);
       c.order = top;

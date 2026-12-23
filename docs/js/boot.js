@@ -59,6 +59,7 @@ function loadWeek(weekStart, opts) {
         state.weekStart = weekStart;
         state.week = c.week;
         DUMMY_TASKS = c.tasks;
+        noteServerTasks(c.tasks);
         state.projectNames = c.projectNames || {};
         state.relationTitles = c.relationTitles || {};
         state.loading = false; state.error = false; state.errorMsg = '';
@@ -112,6 +113,7 @@ function loadWeek(weekStart, opts) {
     if (ep !== writeEpoch) { Store.flush(fetchWeek); return; }
     if (quiet && quietBusy()) { setTimeout(function () { applyWhenIdle(payload, ep); }, 1000); return; }
     checkWorkerVersion(payload);
+    noteServerTasks(payload.allTasks);
     var names = payload.projectNames || (IS_GAS ? {} : dummyProjectNames());
     var tasks = payload.allTasks || DUMMY_TASKS;
     var same = quiet && weekSig(state.week, DUMMY_TASKS, state.projectNames) === weekSig(payload, tasks, names);
@@ -183,6 +185,7 @@ function silentReloadWeek() {
       if (payload.weekStart !== state.weekStart || ep !== writeEpoch || quietBusy() || state.refreshing) return;   /* 間に操作が入ったら捨てる */
       var tasks = payload.allTasks || DUMMY_TASKS;
       var names = payload.projectNames || state.projectNames;
+      noteServerTasks(payload.allTasks);
       state.relationTitles = payload.relationTitles || state.relationTitles;
       /* ★中身が同じなら差し替えない（2026-12-08）。差し替えて描き直さないと、画面の行が古いタスクを掴んだままになり、
          次の「今日」「完了」などが画面に出なかった（Notion への書き込みは行く） */

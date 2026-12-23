@@ -172,6 +172,16 @@
     var picked = (a.qs || []).map(function (x, qi) { var i = typeof x.sent === 'number' ? x.sent : going(a.rk, qi); return (x.opts || [])[i]; }).filter(Boolean);
     return '<div class="ansdone">返事ずみ：' + picked.map(function (t) { return '「' + E(t) + '」'; }).join('') + '</div>';
   }
+  /* 返事とお願いは、前の1件が受け付けられてから次を送る（同時に送ると、片方が消えることがある。2026-12-24） */
+  var sendLine = Promise.resolve();
+  function inTurn(fn, args, ok, ng) {
+    sendLine = sendLine.then(function () {
+      return new Promise(function (next) {
+        var r = google.script.run.withSuccessHandler(function (x) { next(); ok(x); }).withFailureHandler(function () { next(); ng(); });
+        r[fn].apply(r, args);
+      });
+    });
+  }
   function sendAnswer() {
     var p = S.pend; if (!p) return;
     S.pend = null;
@@ -181,10 +191,10 @@
     render();
     if (typeof IS_GAS !== 'undefined' && !IS_GAS) { showToast('（見本）返事を送りました'); return; }
     function fail(msg) { delete AI.sending[key]; showToast(msg || '返事を送れませんでした。Orcaで返事してください'); render(); }
-    google.script.run.withSuccessHandler(function (r) {
+    inTurn('answerAi', [p.rk, p.qi, p.oi], function (r) {
       if (r && r.ok) showToast('返事を送りました。Orcaに届くまで少しかかります');
       else fail(r && r.msg);
-    }).withFailureHandler(function () { fail(); }).answerAi(p.rk, p.qi, p.oi);
+    }, function () { fail(); });
   }
   /* AIの様子で決まる列（2026-12-18）。質問が出ている → REVIEW、動いている・返事を押した → DOING。
      Notion の状態は書き換えない（見せる場所だけ変える）。知らせが古いときは使わない */
@@ -202,12 +212,20 @@
   }
   function viewCol(t) { var c = colOf(t); if (!c || c === 'DONE') return c; if (asking(t)) return 'DOING'; return aiCol(aiFor(t)) || c; }
   function looseCol(a) { return aiCol(a) || AI_COL[a.state]; }
+  /* 言葉の札（2026-12-24）。知らせが古いときは、今も作業中とは言い切らない */
+  function aiSaid(a) { return !a ? '' : aiStale() ? a.state : aiState(a); }
+  function aiTag(a) {
+    var st = aiSaid(a), word = { run: '作業中', stop: '止まっている', ask: '返事して' }[st];
+    if (!word) return '';
+    if (aiStale()) word = st === 'ask' ? word + '（' + dur(aiAge()) + '前の情報）' : dur(aiAge()) + '前は' + word;
+    return '<span class="aitag t-' + st + (aiStale() ? ' old' : '') + '">' + word + '</span>';
+  }
   function aiCard(a) {
-    var st = aiState(a);
+    var st = aiSaid(a);
     return '<div class="k notask ' + (st === 'ask' ? 'ask ' : '') + (st === 'stop' ? 'stop' : '') + '">' +
       '<div class="r"><button class="nm">' + E(a.title || 'タスクのない仕事') + '</button>' + botFace(a.bot, a) + '</div>' +
       (st === 'ask' ? askHtml(a) : doneHtml(a)) +
-      '<div class="m"><span class="tag p5">' + E(a.bot) + '</span>' + days(a) + '</div></div>';
+      '<div class="m">' + aiTag(a) + '<span class="tag p5">' + E(a.bot) + '</span>' + days(a) + '</div></div>';
   }
 
   function aiKey(t) { var n = t.ai || ''; for (var k in NAME) if (NAME[k] === n) return k; return ''; }
@@ -270,10 +288,10 @@
       return;
     }
     function fail(msg) { delete AI.req[k]; showToast(msg || 'お願いを送れませんでした。タスクは元のままです'); render(); }
-    google.script.run.withSuccessHandler(function (r) {
+    inTurn('requestAi', [t.id], function (r) {
       if (r && r.ok) { if (AI.req[k]) AI.req[k].id = r.id; showToast('お願いを送りました。うでまるに届くまで少しかかります'); }
       else fail(r && r.msg);
-    }).withFailureHandler(function () { fail(); }).requestAi(t.id);
+    }, function () { fail(); });
   }
   /* 日付を別の日へ飛ばす小さなカレンダー（月曜始まり）。変えるのは実施予定日だけ（期限は触らない） */
   var CALICON = svg('<rect x="2.5" y="3.5" width="11" height="10" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.5 6.8h11M5.6 2v3M10.4 2v3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>');
@@ -319,7 +337,7 @@
     var d = t.deadline;
     var cal = d ? '<span class="cal" role="img" tabindex="0" aria-label="期限 ' + md(d) + '" data-tip="期限 ' + md(d) + '"><s>' + (+d.slice(5, 7)) + '</s><b>' + (+d.slice(8, 10)) + '</b></span>' : '';
     var st = t.status === 'In Progress' ? mark('run', '進行中') : (t.status === '中断' ? mark('pause', '中断中') : '');
-    var a = aiFor(t), as = aiState(a);
+    var a = aiFor(t), as = aiSaid(a);
     if (as === 'ask' && askHtml(a)) note = askHtml(a);
     else if (a && doneHtml(a)) note = doneHtml(a);
     if (asking(t)) note = '<div class="ansnote">うでまるにお願いしています…（届くまで少しかかります）</div>';
@@ -328,7 +346,7 @@
     else if (c === 'TODAY' && t.date && lastDayOf(t) < today()) when = '<span class="when late">積み残し ' + md(t.date) + '</span>';
     return '<div class="k ' + (as === 'ask' ? 'ask ' : '') + (as === 'stop' ? 'stop' : '') + '" data-id="' + E(t.id) + '">' +
       '<div class="r"><span class="grip" aria-hidden="true" title="つかんで動かす（上ほど優先）">⠿</span><button class="nm">' + E(t.name) + '</button>' + (a ? botFace(a.bot, a) : (asking(t) ? avatar({ ai: NAME.udemaru }) : (laneOf(t) === 'auto' ? avatar(t) : ''))) + '</div>' + note +
-      '<div class="m">' + when + (t.dateEnd && t.date && t.dateEnd > t.date ? '<span class="sm">' + md(t.date) + '〜' + md(t.dateEnd) + '</span>' : '') +
+      '<div class="m">' + aiTag(a) + when + (t.dateEnd && t.date && t.dateEnd > t.date ? '<span class="sm">' + md(t.date) + '〜' + md(t.dateEnd) + '</span>' : '') +
       (t.mikomi ? '<span class="sm">~' + fmtMin(t.mikomi) + '</span>' : '') + (spentOf(t) > 0 ? '<span class="sm">計' + fmtMin(spentOf(t)) + '</span>' : '') + (pn ? '<span class="tag ' + pcolor(id) + '">' + E(pn) + '</span>' : '') + cal + st + (a ? days(a) : '') +
       '<span class="rt">' + (S.req === t.id ? '' : acts(t, c)) + (asking(t) || t.status === 'Done' ? '' : '<button type="button" class="mv cl" data-cal="1" aria-label="日付を変える" title="日付を変える">' + CALICON + '</button>') + (asking(t) ? '' : '<button class="mv" aria-label="ほかの列へ移す" title="ほかの列へ移す">⋯</button>') + '</span></div>' + (S.req === t.id ? acts(t, c) : '') +
       (S.menu === t.id ? moves(t) : '') + '</div>';
@@ -441,6 +459,7 @@
       '<div class="pane"><div class="sh"><h4 class="en">TASK</h4><button type="button" class="addbtn" data-add="1" aria-label="タスクを追加" title="タスクを追加" aria-expanded="' + R.classList.contains('adding') + '">＋</button><span class="ln"></span>' +
       (state.selectedDate && state.selectedDate !== dayT() ? '<span class="isnow">ボードは今日の分</span>' : '') +
       (od ? '<button type="button" class="carry" data-carry="1">積み残し ' + od + '件 → Setup で調整</button>' : '') + seg(['ALL', 'FOCUS', 'AUTOPILOT'], 'view', S.view) + '</div>' +
+      '<div class="addslot"></div>' +
       (loading ? '<p class="gload">読み込んでいます…</p>' : '') +
       drawer() +
       '<div class="tabs">' + cols.map(function (c) { return '<button class="en" data-tab="' + c + '" aria-pressed="' + (S.cur === c) + '">' + (c === 'TODAY' && dayT() > today() ? md(dayT()) : c) + ' ' + count[c] + '</button>'; }).join('') + '</div>' +
@@ -457,7 +476,10 @@
     var wasOpen = [].map.call(main.querySelectorAll('details'), function (d) { return d.open; });
     var sc = {};
     [].forEach.call(main.querySelectorAll('.cell'), function (x) { if (x.scrollTop) sc[x.dataset.lane + x.dataset.col] = x.scrollTop; });
+    var add = R.querySelector('.oneadd'), typing = add && add.contains(document.activeElement);
     main.innerHTML = html;
+    var slot = main.querySelector('.addslot');
+    if (add && slot) { slot.appendChild(add); if (typing) add.querySelector('input').focus(); }
     [].forEach.call(main.querySelectorAll('.cell'), function (x) { var v = sc[x.dataset.lane + x.dataset.col]; if (v) x.scrollTop = v; });
     [].forEach.call(main.querySelectorAll('details'), function (d, i) { if (wasOpen[i]) d.open = true; });
     prev = count;
@@ -490,7 +512,7 @@
     if (!cc && !cl && !ca) { render(); return; }
     if (cc && col === 'DONE' && !cl && !ca) { finishTask(t); return; }   /* 完了はいつもの完了と同じ動き（演出・取り消しつき） */
     var snap = taskSnap(t), patch = {}, td = today();
-    function settle() { if (t.status === 'In Progress') { settleSession(t); patch.spentMin = t.spentMin || 0; patch.sessionStart = null; } }
+    function settle() { if (t.status === 'In Progress') Object.assign(patch, settleSession(t)); }
     function toToday(to) { to = to || td; if (to > td ? t.date !== to : (!t.date || t.date > td)) { t.date = to; t.period = null; t.time = null; patch.date = to; } }
     if (cl) { t.assignee = lane === 'auto' ? 'AI' : '自分'; patch.assignee = t.assignee; }
     if (ca) { t.ai = newAi; patch.ai = newAi; }
@@ -558,7 +580,7 @@
       if (c('[data-start]')) { var sid = c('.k').dataset.id, st0 = byId(sid);
         if (st0 && viewCol(st0) === 'DOING') { var sn = taskSnap(st0); st0.status = 'In Progress'; st0.startedAt = Date.now(); syncWeekTask(st0); Store.updateTask(sid, { status: st0.status, sessionStart: jstIso(st0.startedAt) }); render(); showToast('「' + st0.name + '」を再開しました', function () { restoreTask(st0, sn); }); return; }
         move(sid, 'DOING'); return; }
-      if (c('[data-pause]')) { var zid = c('.k').dataset.id, zt = byId(zid); if (zt) { var zs = taskSnap(zt); settleSession(zt); zt.status = '中断'; syncWeekTask(zt); Store.updateTask(zid, { status: '中断', spentMin: zt.spentMin || 0, sessionStart: null }); render(); showToast('「' + zt.name + '」を中断しました', function () { restoreTask(zt, zs); }); } return; }
+      if (c('[data-pause]')) { var zid = c('.k').dataset.id, zt = byId(zid); if (zt) { var zs = taskSnap(zt); var zp = settleSession(zt); zt.status = '中断'; syncWeekTask(zt); Store.updateTask(zid, Object.assign({ status: '中断' }, zp)); render(); showToast('「' + zt.name + '」を中断しました', function () { restoreTask(zt, zs); }); } return; }
       if ((x = c('[data-at]'))) { var aid = c('.k').dataset.id, at0 = byId(aid); S.menu = null; if (at0) assignTaskToSlot(at0, state.selectedDate > today() ? state.selectedDate : today(), +x.dataset.at, at0.assignee === 'AI' ? 'ai' : 'me', null); render(); return; }
       if ((x = c('[data-drawer]'))) { S.drawer = S.drawer === x.dataset.drawer ? null : x.dataset.drawer; render(); return; }
       if ((x = c('[data-add]'))) { var on = R.classList.toggle('adding'); x.setAttribute('aria-expanded', on); var inp = R.querySelector('.oneadd input'); if (inp) { if (on) inp.focus(); else inp.value = ''; } return; }

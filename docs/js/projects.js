@@ -171,6 +171,13 @@ function pjSortFn(key) {
     return (a.periodEnd || '9999-99-99').localeCompare(b.periodEnd || '9999-99-99');
   };
 }
+function toggleProjectDone(p) {   /* 完了は1回押しただけでは変えない（2026-12-24） */
+  if (p.status !== 'Done') {
+    var pg = p.progress, left = pg && pg.total ? pg.total - pg.done : 0;
+    if (!confirm('プロジェクト「' + p.name + '」を完了にしますか？' + (left > 0 ? '\n終わっていないタスクが ' + left + ' 件あります。' : ''))) return;
+  }
+  setProjectStatus(p, p.status === 'Done' ? 'In Progress' : 'Done');
+}
 function setProjectStatus(p, status) {
   var before = p.status;
   p.status = status;
@@ -216,7 +223,7 @@ function pjCard(p, children) {
   }
   var acts = el('div', 'pj-cacts');
   var done = el('button', 'act', p.status === 'Done' ? '↺ 再開' : '✓ 完了');
-  done.addEventListener('click', function (e) { e.stopPropagation(); setProjectStatus(p, p.status === 'Done' ? 'In Progress' : 'Done'); });
+  done.addEventListener('click', function (e) { e.stopPropagation(); toggleProjectDone(p); });
   acts.appendChild(done);
   c.appendChild(acts);
   return c;
@@ -286,7 +293,7 @@ function renderProjectDetail(root, pj) {
   if (pj.importance) head.appendChild(el('span', 'imp', pj.importance));
   head.appendChild(projStatusChip(pj.status));
   var pjDone = el('button', 'act', pj.status === 'Done' ? '↺ 再開' : '✓ 完了');
-  pjDone.addEventListener('click', function () { setProjectStatus(pj, pj.status === 'Done' ? 'In Progress' : 'Done'); });
+  pjDone.addEventListener('click', function () { toggleProjectDone(pj); });
   head.appendChild(pjDone);
   if (pj.periodStart || pj.periodEnd) {
     var left = pjDaysLeft(pj.periodEnd);

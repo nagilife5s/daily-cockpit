@@ -192,6 +192,11 @@ function renderMonthTab() {
     var sel = state.monthSel;
     var panel = el('div', 'card mc-detail');
     var h3 = el('h3', null, mdw2(sel) + ' の予定');
+    var shut = el('button', 'mc-close', '×');          /* スマホの下から出る板を閉じる（2026-12-24） */
+    shut.type = 'button';
+    shut.setAttribute('aria-label', '閉じる');
+    shut.addEventListener('click', function () { state.monthSel = null; renderMonthTab(); });
+    h3.appendChild(shut);
     panel.appendChild(h3);
     var items = (byDay[sel] || { chips: [] }).chips;
     if (!items.length) panel.appendChild(el('p', 'none', '予定はありません'));
@@ -230,7 +235,7 @@ function renderMonthTab() {
     acts.appendChild(add); acts.appendChild(go);
     panel.appendChild(acts);
     root.appendChild(panel);
-    panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (!compact) panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 }
 /* 1週間：曜日ごとの欄に、時刻と中身を省かず並べる。せまい画面では縦に7日 */

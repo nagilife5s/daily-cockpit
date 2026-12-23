@@ -16,10 +16,6 @@ var Gantt = (function () {
   var BREAKS = [['2026-12-26', '2027-01-08']];
   var CLOSED = [['2026-12-29', '2027-01-03']];
 
-  /* 棒を動かす操作は、実機で確かめるまで見本データの画面（?mock=1）だけ。本物でも使うときは true にする */
-  var DRAG_ON_REAL = false;
-  var canDrag = function () { return DRAG_ON_REAL || !IS_GAS; };
-
   var S = { weeks: 0, offset: 0, flag: null, open: {}, fold: { stuck: true }, mopen: {}, tray: false, sheet: null, mtab: 'day', mday: null };
   var box = null;                   /* 描く場所（#project-root の中） */
   var M = null;                     /* 今の描画で使うデータ */
@@ -288,7 +284,7 @@ var Gantt = (function () {
       var cls = 'g-bar2' + kindCls(t) + (t.done ? ' done' : carried(t) ? ' carried' : ds === 'late' ? ' late' : '') + (t.doing && !t.done ? ' doing' : '') + (compact ? ' mini' : '');
       if (inView(t.s, t.e)) {
         /* 動かせるのは、開いた行の終わっていない1件の棒だけ（閉じた行は棒が重なり名前も出ないので、取り違える） */
-        var move = !compact && !t.done && canDrag(), size = move && t.e > t.s;
+        var move = !compact && !t.done, size = move && t.e > t.s;
         out.push(h('button', { class: cls + (move ? ' drag' : ''), style: pos(t.s, t.e), title: label, 'aria-label': label, 'data-task': t.id,
           onclick: function (e) { e.stopPropagation(); openSheet({ type: 'task', id: t.id }); } }, [t.done ? svg(I.check) : null, gaps(t),
           size && t.s >= M.from ? h('span', { class: 'g-hd l' }) : null, size && t.e <= M.from + M.N - 1 ? h('span', { class: 'g-hd r' }) : null]));

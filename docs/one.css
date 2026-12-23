@@ -124,3 +124,98 @@ body.one-day .tl-day .tl-ev .lesson .sub{display:-webkit-box;-webkit-line-clamp:
 /* 指で使う画面は、つかむ所を大きく */
 @media (pointer:coarse){#gtd-root .grip{font-size:18px;min-width:30px;padding:2px 8px 10px 4px;margin:-2px -4px -8px -4px;text-align:center}}
 @media (min-width:1101px){body.one-day #pane-pc .daystrip .ds:hover span:not(.hicon){-webkit-line-clamp:unset}}
+
+/* ---- 使ってみたあとの直し（2026-12-24） ---- */
+/* 左の帯の時間割は、Main でも出す。乗せると少し浮く */
+body.one-day #side-day:not([hidden]){display:flex}
+@media (max-width:999px){body.one-day #side-day:not([hidden]){display:none}}
+.side-day .sd-b{transition:transform .12s,box-shadow .12s}
+.side-day .sd-b:hover{transform:translate(2px,-2px);box-shadow:0 9px 18px -8px rgba(34,51,72,.75);z-index:3;opacity:1}
+
+/* しまうボタン */
+.one-fold{display:none}
+@media (min-width:1101px){
+  body.one-day .one-fold{display:flex;justify-content:flex-end;gap:6px;margin:6px 0 -4px}
+  .one-fold button{display:inline-flex;align-items:center;gap:5px;border:1px solid #cbd7e6;background:#fcfdff;border-radius:6px;padding:3px 11px;font:inherit;font-size:11.5px;font-weight:700;color:#7a8798;cursor:pointer}
+  .one-fold button[aria-pressed="true"]{background:#dfe9f6;border-color:#3f70a5;color:#223348}
+  .one-fold svg{width:13px;height:13px}
+  body.one-notime #shell[data-gridmode="day"] #pane-pc .week-main{display:none}
+  body.one-notask #shell[data-gridmode="day"] #pane-pc .week-side{display:none}
+  body.one-notime #shell[data-gridmode="day"] #pane-pc .week-cols,
+  body.one-notask #shell[data-gridmode="day"] #pane-pc .week-cols{grid-template-columns:minmax(0,1fr)!important}
+  /* 時間割をしまっている間は、行事・出張の帯を上に出す */
+  body.one-day.one-notime #pane-pc section:has(> .js-band-events){display:block}
+  body.one-day.one-notime #pane-pc .js-band-events{display:flex}
+}
+
+/* AUTOPILOT の列は、設定でオンにしたときだけ */
+body.one-day:not(.one-ailane) .tl-day{grid-template-columns:44px minmax(0,1.3fr) minmax(0,1fr) 0!important}
+body.one-day:not(.one-ailane) .tl-day .lane-h.ai,
+body.one-day:not(.one-ailane) .tl-day .tl-col.lane-ai{display:none}
+
+/* 時間割のタスクは、ボードのカードと同じ形 */
+body.one-day #grid .taskcard{background:#fcfdff;border:1px solid #dbe2ee;border-left:4px solid #5b8fc9;border-radius:6px;box-shadow:0 4px 12px -8px rgba(34,51,72,.45);color:#1C2733}
+body.one-day #grid .taskcard.is-ai,body.one-day #grid .tl-col.lane-ai .taskcard{border-left-color:#8b76cc}
+body.one-day #grid .taskcard .nm{color:#1C2733;font-weight:700}
+body.one-day #grid .taskcard .ck{width:20px;height:19px;border:1px solid #a9d3b5;background:#f1faf3;border-radius:5px;color:#1f7a3a}
+body.one-day #grid .taskcard.is-done{opacity:.6}
+.one-tag{align-self:flex-start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;font-weight:500;line-height:1.4;border-radius:5px;padding:0 6px;background:var(--q);color:var(--c)}
+.one-tag.p0{--q:#fde8d7;--c:#8a3b0c}.one-tag.p1{--q:#dbeafe;--c:#1e40af}.one-tag.p2{--q:#fce7f3;--c:#9d174d}
+.one-tag.p3{--q:#ede9fe;--c:#5b21b6}.one-tag.p4{--q:#dcfce7;--c:#166534}.one-tag.p5{--q:#e5e7eb;--c:#374151}
+
+/* 「TASK ＋」 */
+#gtd-root .addbtn{width:24px;height:22px;padding:0;border:1px solid #cbd7e6;background:#fcfdff;border-radius:6px;font-size:15px;font-weight:700;line-height:1;color:#223348}
+#gtd-root .addbtn[aria-expanded="true"]{background:#223348;border-color:#223348;color:#fff}
+#gtd-root .oneadd{display:none}
+#gtd-root.adding .oneadd{display:flex}
+@media (pointer:coarse){#gtd-root .addbtn{width:36px;height:32px;font-size:18px}}
+
+/* FOCUS の段が下へ押し出されないように：AUTOPILOT の段は中で流し、長い説明は2行まで */
+#gtd-root .k p.memo{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#gtd-root .cell > *{flex:none}
+@media (min-width:701px){#gtd-root .lane.auto .cell{max-height:clamp(200px,36vh,340px);overflow-y:auto}}
+
+/* ---- Month：ガントと同じ白い板・角・切り替えにそろえ、週の表示を足す（2026-12-24） ---- */
+#month-root .mnav{background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.95);border-radius:10px;padding:6px 10px;box-shadow:0 8px 24px -16px rgba(34,51,72,.5);flex-wrap:wrap}
+#month-root .mnav button{border-radius:6px}
+#month-root .mnav .thismonth{border-radius:6px}
+#month-root .mview{display:inline-flex;border:1px solid #cbd7e6;border-radius:6px;overflow:hidden;background:#fcfdff}
+#month-root .mview button{border:0;border-radius:0;background:none;width:auto;min-width:38px;height:28px;padding:0 12px;font-size:12px;font-weight:700;color:#44566A}
+#month-root .mview button+button{border-left:1px solid #cbd7e6}
+#month-root .mview button[aria-pressed="true"]{background:#dfe9f6;color:#1C2733}
+#month-root .mcal{border-radius:10px;box-shadow:0 8px 24px -16px rgba(34,51,72,.5)}
+#month-root .mch{padding:6px 0;letter-spacing:.1em}
+#month-root .mc-cell{min-height:96px;padding:4px 5px;gap:3px}
+#month-root .mc-cell.is-today{box-shadow:inset 0 0 0 2px #b58b3c}
+#month-root .mc-chip{border-radius:5px;border-left-width:3px}
+#month-root .mweek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:stretch}
+#month-root .mw-day{display:flex;flex-direction:column;min-height:340px;background:#fcfdff;border:1px solid #dbe2ee;border-radius:10px;cursor:pointer;min-width:0;box-shadow:0 8px 24px -18px rgba(34,51,72,.55)}
+#month-root .mw-head{display:flex;align-items:baseline;justify-content:center;gap:6px;border:0;border-bottom:1px solid #dbe2ee;background:#e9eff8;border-radius:9px 9px 0 0;padding:6px 4px;font:inherit;color:#223348;cursor:pointer}
+#month-root .mw-head .w{font-size:11px;font-weight:700}
+#month-root .mw-head b{font-size:14px;font-variant-numeric:tabular-nums}
+#month-root .mw-day.sat .mw-head{color:#2f6fd0}
+#month-root .mw-day.sun .mw-head{color:#d04646}
+#month-root .mw-day.is-today{border-color:#b58b3c;box-shadow:0 0 0 2px #b58b3c}
+#month-root .mw-day.is-today .mw-head{background:#f6ecd6}
+#month-root .mw-day.sel{outline:2px solid #3f70a5;outline-offset:1px}
+#month-root .mw-body{display:flex;flex-direction:column;gap:5px;padding:6px 5px}
+#month-root .mw-body .mc-chip{font-size:12px;padding:4px 6px}
+#month-root .mw-body .mc-tm{display:block;font-size:10.5px}
+#month-root .mw-sub{display:block;font-size:10.5px;color:#64748b}
+#month-root .mw-none{color:#9aa6b8;text-align:center;font-size:12px}
+@media (max-width:900px){
+  #month-root .mweek{grid-template-columns:minmax(0,1fr)}
+  #month-root .mw-day{flex-direction:row;min-height:0}
+  #month-root .mw-head{flex:none;width:62px;flex-direction:column;align-items:center;gap:0;border-bottom:0;border-right:1px solid #dbe2ee;border-radius:9px 0 0 9px}
+  #month-root .mw-body{flex:1;min-width:0}
+}
+#month-root .mview{width:auto;justify-content:flex-start}
+.side-day .sd-now{pointer-events:none}
+/* 背の低い画面では、左の帯の時間割を縮めて「設定」が下に隠れないようにする */
+@media (min-width:1000px) and (max-height:860px){.top .tabbar button{min-height:0!important;height:33px;padding-top:0!important;padding-bottom:0!important}.side-day:not([hidden]){min-height:170px}.side-day .sd-tl{min-height:96px}.side-day .sd-all{font-size:10px;padding:1px 6px}[data-theme="journey"] .top{overflow-y:auto;scrollbar-width:none}}
+/* せまいカードでも「時間に置く」を折らない。TODAY の札は右で切らずに折り返す */
+#gtd-root .atp{flex-wrap:wrap}
+#gtd-root .atp span{white-space:nowrap;flex-basis:100%}
+#gtd-root .atp button{width:auto;flex:1 1 24px;max-width:40px}
+.g-today{flex-wrap:wrap;overflow:visible}
+.g-tchips{flex-wrap:wrap;overflow:visible}

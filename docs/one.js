@@ -42,6 +42,13 @@
     var f = quickAddForm('タスクを追加（Enter）', addTask);
     f.classList.add('oneadd');
     R.insertBefore(f, R.firstChild);
+    f.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !e.isComposing) { e.stopPropagation(); closeAdd(); } });
+    f.addEventListener('submit', function () { if (!f.querySelector('input').value.trim()) closeAdd(); });
+  }
+  function closeAdd() {
+    R.classList.remove('adding');
+    var i = R.querySelector('.oneadd input'); if (i) i.value = '';
+    var b = R.querySelector('.addbtn'); if (b) { b.setAttribute('aria-expanded', 'false'); b.focus(); }
   }
   function addTask(name) {
     var day = window.GTD.dayT(), sel = window.GTD.pick();
@@ -65,6 +72,57 @@
     addBox();
   }
 
+  /* 大きい時間割の列と、タスクの側を、それぞれしまう（広い画面だけ。せまい画面は「ボード｜時間」の切り替え） */
+  function ls(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function keep(k, v) { try { localStorage.setItem(k, v ? '1' : '0'); } catch (e) {} }
+  var open = { time: ls('dc.oneTime') === '1', task: ls('dc.oneTask') !== '0' };
+  if (!open.time && !open.task) open.task = true;
+  var fold = el('div', 'one-fold');
+  fold.innerHTML = '<button type="button" data-fold="time"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v10H2zM6.500 3v10" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>時間割</button>' +
+    '<button type="button" data-fold="task"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v10H2zM9.500 3v10" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>タスク</button>';
+  cols.parentNode.insertBefore(fold, cols);
+  function applyFold() {
+    document.body.classList.toggle('one-notime', !open.time);
+    document.body.classList.toggle('one-notask', !open.task);
+    [].forEach.call(fold.children, function (b) {
+      var on = open[b.dataset.fold], nm = b.dataset.fold === 'time' ? '時間割' : 'タスク';
+      b.setAttribute('aria-pressed', String(on));
+      b.title = nm + (on ? 'をしまう' : 'を開く（週・学校全体はここから）');
+      if (b.dataset.fold === 'task') b.title = nm + (on ? 'をしまう' : 'を開く');
+    });
+  }
+  function setFold(k, v) {
+    open[k] = v;
+    var other = k === 'time' ? 'task' : 'time';
+    if (!v && !open[other]) open[other] = true;   /* 両方はしまわない */
+    keep('dc.oneTime', open.time); keep('dc.oneTask', open.task);
+    applyFold();
+  }
+  fold.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    setFold(b.dataset.fold, !open[b.dataset.fold]);
+    withTransition(refresh);
+  });
+  applyFold();
+  var jump0 = jumpToWeek;
+  window.jumpToWeek = function (dd) { setFold('time', true); jump0(dd); };
+
+  /* 時間割の AUTOPILOT の列は、ふだんは出さない（右のボードと二重になるので） */
+  document.body.classList.toggle('one-ailane', ls('dc.oneAiLane') === '1');
+
+  /* 時間に置いたタスクも、ボードのカードと同じ見た目（プロジェクトの札まで） */
+  function tags() {
+    var G = window.GTD;
+    [].forEach.call(document.querySelectorAll('#grid .taskcard[data-tid]'), function (c) {
+      var t = G.byId(c.dataset.tid), bd = c.querySelector('.bd');
+      if (!t || !bd) return;
+      c.classList.toggle('is-ai', t.assignee === 'AI');
+      var id = G.pid(t), nm = G.pname(id), old = bd.querySelector('.one-tag');
+      if (old) old.remove();
+      if (nm) { var s = el('span', 'one-tag ' + G.pcolor(id), nm); s.title = nm; bd.appendChild(s); }
+    });
+  }
+
   /* 右の「今日のタスク」の代わりにボードを出す */
   window.renderDayTasks = function (pane) { if (pane.id === 'pane-pc' && state.gridMode === 'day') { board(); fit(); } };
 
@@ -75,12 +133,12 @@
     document.body.classList.toggle('one-main', state.mode === 'week');
   };
   var grid0 = renderGrid;
-  window.renderGrid = function () { TL_PX_PER_MIN = state.gridMode === 'day' ? 1.15 : 1.4; grid0(); if (state.gridMode === 'day') { board(); requestAnimationFrame(fit); } };
+  window.renderGrid = function () { TL_PX_PER_MIN = state.gridMode === 'day' ? 1.15 : 1.4; grid0(); if (state.gridMode === 'day') { board(); requestAnimationFrame(fit); } tags(); };
 
   var busy0 = quietBusy;
   window.quietBusy = function () {
     var g = window.GTD.state;
-    return busy0() || (state.mode === 'week' && !!(g.cal || g.menu || g.pick || g.req || g.pend));
+    return busy0() || (state.mode === 'project' && (!!state.projectId || !!document.querySelector('.g-shade, .g-dragging'))) || (state.mode === 'week' && !!(g.cal || g.menu || g.pick || g.req || g.pend));
   };
 
   document.addEventListener('click', function (e) {
@@ -111,6 +169,11 @@
       l.appendChild(cb); l.appendChild(document.createTextNode(src.parentNode.textContent.trim()));
       box.appendChild(l);
     });
+    var al = el('label', 'set-tg'), ac = document.createElement('input');
+    ac.type = 'checkbox'; ac.checked = document.body.classList.contains('one-ailane'); ac.dataset.ailane = '1';
+    ac.addEventListener('change', function () { keep('dc.oneAiLane', ac.checked); document.body.classList.toggle('one-ailane', ac.checked); });
+    al.appendChild(ac); al.appendChild(document.createTextNode('AUTOPILOTの列'));
+    box.appendChild(al);
     var first = panel.querySelector('.set-h');
     panel.insertBefore(h, first); panel.insertBefore(box, first);
   };
@@ -179,7 +242,8 @@
   }
   function scrollEdge() {   /* 端まで持っていくと、その欄が流れる */
     if (!d || !d.ghost) return;
-    var u = document.elementFromPoint(d.x, d.y), box = u && u.closest('.week-main, .week-side');
+    var u = document.elementFromPoint(d.x, d.y), box = u && u.closest('#gtd-root .lane.auto .cell');
+    if (!box || box.scrollHeight <= box.clientHeight + 2) box = u && u.closest('.week-main, .week-side');
     var r = box && box.scrollHeight > box.clientHeight + 2 ? box.getBoundingClientRect() : null;
     var top = r ? r.top : 0, bot = r ? r.bottom : window.innerHeight, v = 0;
     if (d.y < top + 56) v = -10; else if (d.y > bot - 56) v = 10;
@@ -269,24 +333,24 @@
   var pop = null, popOn = null;
   function hidePop() { if (pop) pop.remove(); pop = popOn = null; }
   document.addEventListener('mouseover', function (e) {
-    var card = e.target.closest('#grid .lesson[data-lid], #grid-school .lesson[data-lid]');
+    var card = e.target.closest('#grid .lesson[data-lid], #grid-school .lesson[data-lid], #side-day .sd-b[data-lid]');
     if (card === popOn) return;
     hidePop();
     if (!card || d) return;
     [card].concat([].slice.call(card.querySelectorAll('[title]'))).forEach(function (n) { if (n === card) n.removeAttribute('title'); });
-    var rec = null;
-    allSchedules().some(function (l) { return (rec = l.filter(function (r) { return r.id === card.dataset.lid; })[0]); });
+    var side = card.classList.contains('sd-b'), rec = card.rec || null;
+    if (!rec) allSchedules().some(function (l) { return (rec = l.filter(function (r) { return r.id === card.dataset.lid; })[0]); });
     if (!rec) return;
     popOn = card;
     pop = el('div', 'one-pop');
     pop.appendChild(el('b', null, rec.name));
-    var tm = card.querySelector('.tm');
+    var tm = card.querySelector(side ? '.sd-t' : '.tm');
     var head = [tm ? tm.textContent : '', (rec.place || []).join('・')].filter(Boolean).join('　');
     if (head) pop.appendChild(el('div', 'h', head));
     if (rec.summary) pop.appendChild(el('p', 's', rec.summary));
     if (rec.memo) { pop.appendChild(el('div', 'l', 'メモ')); pop.appendChild(el('p', 'c', rec.memo)); }
     if (rec.feedback) { pop.appendChild(el('div', 'l', '振り返り')); pop.appendChild(el('p', 'c', rec.feedback)); }
-    pop.appendChild(el('div', 'more', 'コマを押すと全文'));
+    if (!side) pop.appendChild(el('div', 'more', 'コマを押すと全文'));
     document.body.appendChild(pop);
     var r = card.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
     var x = r.right + 8 + w <= window.innerWidth ? r.right + 8 : Math.max(8, r.left - w - 8);
@@ -296,5 +360,5 @@
   document.addEventListener('pointerdown', hidePop, true);
   document.addEventListener('scroll', hidePop, true);
 
-  window.ONE = { applyOrder: applyOrder, drop: drop, showBoard: function () { setPane('board'); } };
+  window.ONE = { applyOrder: applyOrder, drop: drop, tags: tags, showBoard: function () { setPane('board'); } };
 })();

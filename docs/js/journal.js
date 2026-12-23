@@ -363,10 +363,11 @@ function sideDay() {
   var d = new Date(), now = MOCK_TODAY ? -1 : d.getHours() * 60 + d.getMinutes();
   spans.forEach(function (x) {
     var bl = el('div', 'sd-b' + (now >= x.en ? ' past' : (now >= x.st ? ' now' : '')));
+    if (x.r.id) { bl.dataset.lid = x.r.id; bl.rec = x.r; }
     bl.style.top = pos(x.st); bl.style.height = ((x.en - x.st) / (hi - lo) * 100).toFixed(2) + '%';
     bl.appendChild(el('span', 'sd-n', x.r.name));
     bl.appendChild(el('span', 'sd-t', x.r.time + (x.r.endTime ? '〜' + x.r.endTime : '')));
-    bl.title = x.r.time + (x.r.endTime ? '〜' + x.r.endTime : '') + '　' + x.r.name;
+    if (!x.r.id) bl.title = x.r.time + (x.r.endTime ? '〜' + x.r.endTime : '') + '　' + x.r.name;
     tl.appendChild(bl);
   });
   if (now >= lo && now <= hi) { var nl = el('div', 'sd-now'); nl.style.top = pos(now); tl.appendChild(nl); }

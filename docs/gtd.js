@@ -83,6 +83,7 @@
       state.projectNames = state.projectNames || {};
       state.projects.forEach(function (p) { state.projectNames[p.id] = p.name; });
       if (onScreen()) render();
+      if (window.ONE) window.ONE.tags();
     }, function () { pjAsked = false; });
   }
 
@@ -314,7 +315,7 @@
   function card(t) {
     var c = viewCol(t), id = pid(t), pn = pname(id);
     var memo = String(t.naiyo || '').split('\n')[0];
-    var note = ['DOING', 'REVIEW', 'WAITING'].indexOf(c) >= 0 && memo ? '<p>' + E(memo) + '</p>' : '';
+    var note = ['DOING', 'REVIEW', 'WAITING'].indexOf(c) >= 0 && memo ? '<p class="memo" title="' + E(memo) + '">' + E(memo) + '</p>' : '';
     var d = t.deadline;
     var cal = d ? '<span class="cal" role="img" tabindex="0" aria-label="期限 ' + md(d) + '" data-tip="期限 ' + md(d) + '"><s>' + (+d.slice(5, 7)) + '</s><b>' + (+d.slice(8, 10)) + '</b></span>' : '';
     var st = t.status === 'In Progress' ? mark('run', '進行中') : (t.status === '中断' ? mark('pause', '中断中') : '');
@@ -437,7 +438,7 @@
       (idle.length ? '<details><summary>止まっている（' + idle.length + '）</summary><ul class="rows">' + idle.map(function (id) {
         return '<li><button class="link" data-pj="' + id + '">' + E(pname(id)) + '</button>' + (open[id] ? '' : '<span class="none">未完了のタスクなし</span>') + '</li>';
       }).join('') + '</ul></details>' : '') + '</div>' +
-      '<div class="pane"><div class="sh"><h4 class="en">TASK</h4><span class="ln"></span>' +
+      '<div class="pane"><div class="sh"><h4 class="en">TASK</h4><button type="button" class="addbtn" data-add="1" aria-label="タスクを追加" title="タスクを追加" aria-expanded="' + R.classList.contains('adding') + '">＋</button><span class="ln"></span>' +
       (state.selectedDate && state.selectedDate !== dayT() ? '<span class="isnow">ボードは今日の分</span>' : '') +
       (od ? '<button type="button" class="carry" data-carry="1">積み残し ' + od + '件 → Setup で調整</button>' : '') + seg(['ALL', 'FOCUS', 'AUTOPILOT'], 'view', S.view) + '</div>' +
       (loading ? '<p class="gload">読み込んでいます…</p>' : '') +
@@ -454,9 +455,15 @@
         return '<button data-ai="' + w + '">' + (NOIMG[w] ? '<span class="noimg">' + NAME[w].charAt(0) + '</span>' : '<img src="chara/' + w + '.jpg" alt="">') + NAME[w] + '</button>';
       }).join('') + '</div></div>' : '';
     var wasOpen = [].map.call(main.querySelectorAll('details'), function (d) { return d.open; });
+    var sc = {};
+    [].forEach.call(main.querySelectorAll('.cell'), function (x) { if (x.scrollTop) sc[x.dataset.lane + x.dataset.col] = x.scrollTop; });
     main.innerHTML = html;
+    [].forEach.call(main.querySelectorAll('.cell'), function (x) { var v = sc[x.dataset.lane + x.dataset.col]; if (v) x.scrollTop = v; });
     [].forEach.call(main.querySelectorAll('details'), function (d, i) { if (wasOpen[i]) d.open = true; });
     prev = count;
+    var openKey = S.menu ? 'm' + S.menu : S.req ? 'r' + S.req : S.pend ? 'p' + S.pend.rk + S.pend.qi : '';
+    if (openKey && openKey !== S.openKey) { var om = main.querySelector('.lane.auto .menu, .lane.auto .reqcf, .lane.auto .anscf'); if (om) om.scrollIntoView({ block: 'nearest' }); }
+    S.openKey = openKey;
     if (S.menu && !main.querySelector('.menu')) S.menu = null;
     if (S.req && !main.querySelector('.reqcf')) S.req = null;
     if (S.pend && !main.querySelector('.anscf')) S.pend = null;
@@ -554,6 +561,7 @@
       if (c('[data-pause]')) { var zid = c('.k').dataset.id, zt = byId(zid); if (zt) { var zs = taskSnap(zt); settleSession(zt); zt.status = '中断'; syncWeekTask(zt); Store.updateTask(zid, { status: '中断', spentMin: zt.spentMin || 0, sessionStart: null }); render(); showToast('「' + zt.name + '」を中断しました', function () { restoreTask(zt, zs); }); } return; }
       if ((x = c('[data-at]'))) { var aid = c('.k').dataset.id, at0 = byId(aid); S.menu = null; if (at0) assignTaskToSlot(at0, state.selectedDate > today() ? state.selectedDate : today(), +x.dataset.at, at0.assignee === 'AI' ? 'ai' : 'me', null); render(); return; }
       if ((x = c('[data-drawer]'))) { S.drawer = S.drawer === x.dataset.drawer ? null : x.dataset.drawer; render(); return; }
+      if ((x = c('[data-add]'))) { var on = R.classList.toggle('adding'); x.setAttribute('aria-expanded', on); var inp = R.querySelector('.oneadd input'); if (inp) { if (on) inp.focus(); else inp.value = ''; } return; }
       if (c('[data-carry]')) { state.mode = 'today'; state.todayView = 'setup'; state.setupTaskView = 'adjust'; withTransition(refresh); return; }
       if (c('.grip')) return;
       if (c('[data-req]')) { S.req = c('.k').dataset.id; S.menu = null; render(); return; }
@@ -590,5 +598,5 @@
   window.renderGtdTab = render;
   window.gtdHeadline = function () { return ''; };
   /* 確認用（自動テストから使う） */
-  window.GTD = { dayT: dayT, pick: function () { return S.sel; }, byId: byId, dragging: function (v) { drag = v; }, tip: tip, byHand: byHand, state: S, move: move, colOf: colOf, laneOf: laneOf, viewCol: viewCol, viewLane: viewLane, checkReqs: checkReqs, aiState: aiState, ai: AI, loadAi: loadAi, aiStale: aiStale };
+  window.GTD = { pid: pid, pname: pname, pcolor: pcolor, dayT: dayT, pick: function () { return S.sel; }, byId: byId, dragging: function (v) { drag = v; }, tip: tip, byHand: byHand, state: S, move: move, colOf: colOf, laneOf: laneOf, viewCol: viewCol, viewLane: viewLane, checkReqs: checkReqs, aiState: aiState, ai: AI, loadAi: loadAi, aiStale: aiStale };
 })();

@@ -174,7 +174,7 @@ function quietBusy() {
 }
 function silentReloadWeek() {
   if (document.visibilityState !== 'visible' || !state.weekStart || state.loading || state.error || state.refreshing) return;
-  if (state.mode !== 'week' && state.mode !== 'today' && state.mode !== 'gtd') return;   /* GTD でも読み直す（2026-12-21 反映が遅いとの指摘） */
+  if (state.mode !== 'week' && state.mode !== 'today' && state.mode !== 'gtd' && state.mode !== 'project') return;   /* GTD でも読み直す（2026-12-21 反映が遅いとの指摘） */
   if (Date.now() - lastLoadAt < (state.mode === 'gtd' || (state.mode === 'week' && state.gridMode === 'day') ? 25000 : SILENT_RELOAD_MS - 5000) || quietBusy()) return;
   var ws = state.weekStart, ep = writeEpoch;
   lastLoadAt = Date.now();                     /* 応答待ちの間に二重に走らないように先に進める */
@@ -272,7 +272,7 @@ $('#tabs').addEventListener('click', function (e) {
     state.todayView = (new Date().getHours() >= 13) ? 'close' : 'setup';
   }
   if (state.mode === 'project') { state.projects = null; state.projectBodies = {}; state.projectDetail = {}; state.pjAddOpen = false; }  /* タブに入るたび Notion から取り直す */
-  if (state.mode === 'month') { state.months = {}; state.monthYm = null; state.monthSel = null; }   /* 〃（今月に戻す） */
+  if (state.mode === 'month') { state.months = {}; state.monthYm = null; state.monthSel = null; state.monthWeek = null; }   /* 〃（今月に戻す） */
   if (state.mode === 'check') loadChecks(true);   /* タブに入るたび取り直す（2026-11-11） */
   if (state.mode === 'often') { state.docsHome = null; state.docResults = null; state.docQuery = ''; state.docOpenId = null; state.docKinds = {}; state.docKindOpen = null; state.docBodies = {}; }  /* 〃 */
   if (state.mode === 'science') { state.science = null; state.sciError = ''; state.sciDetail = {}; state.sciLessons = null; state.sciLessonsError = ''; state.sciSel = null; }  /* 〃 */

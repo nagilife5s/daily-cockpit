@@ -297,3 +297,7 @@ body.g-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .g-root .g-group.box .bd{margin-left:auto}
 .g-root .g-mpj.child{margin-left:14px;width:calc(100% - 14px)}
 .g-root .g-srow .g-in{border:0;background:color-mix(in srgb,var(--tx) 8%,transparent);border-radius:5px;padding:0 6px;font-size:10.5px;white-space:nowrap;max-width:40%;overflow:hidden;text-overflow:ellipsis}
+
+/* TODAY の右の数字：何の数か分かるように、名前と「件」を付ける（2026-12-24） */
+.g-tsum{font-size:12px;font-weight:700;white-space:nowrap}
+.g-tn{font-size:11.5px;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

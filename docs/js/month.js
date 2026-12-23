@@ -15,50 +15,90 @@ function mondayOfStrict(ymd) {          /* 月グリッド用: 土日も「そ�
 function renderMonthTab() {
   var root = $('#month-root');
   root.textContent = '';
-  if (!state.monthYm) state.monthYm = (MOCK_TODAY || jstTodayString()).slice(0, 7);
+  var today = MOCK_TODAY || jstTodayString();
+  if (!state.monthYm) state.monthYm = today.slice(0, 7);
   var ym = state.monthYm;
+  /* 「月｜週」（2026-12-24）。週は月曜始まりの7日。2つの月にまたがる週は、両方の月を読む */
+  var weekly = lsGetSafe('dc.monthView', 'month') === 'week';
+  if (weekly && !state.monthWeek) state.monthWeek = mondayOfStrict(state.monthSel || (ym === today.slice(0, 7) ? today : ym + '-01'));
+  var wkFrom = weekly ? state.monthWeek : null, wkTo = weekly ? addDays(wkFrom, 6) : null;
+  var yms = weekly ? [wkFrom.slice(0, 7)] : [ym];
+  if (weekly && wkTo.slice(0, 7) !== yms[0]) yms.push(wkTo.slice(0, 7));
 
   /* 月ナビ */
   var nav = el('div', 'mnav');
+  var view = el('div', 'seg mview');
+  view.setAttribute('role', 'group');
+  [['month', '月'], ['week', '週']].forEach(function (v) {
+    var b = el('button', null, v[1]);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String((v[0] === 'week') === weekly));
+    b.addEventListener('click', function () {
+      if ((v[0] === 'week') === weekly) return;
+      if (v[0] === 'week') state.monthWeek = mondayOfStrict(state.monthSel || (ym === today.slice(0, 7) ? today : ym + '-01'));
+      else state.monthYm = (state.monthSel || addDays(state.monthWeek, 3)).slice(0, 7);
+      lsSetSafe('dc.monthView', v[0]);
+      withTransition(renderMonthTab);
+    });
+    view.appendChild(b);
+  });
+  function step(n) {
+    if (weekly) { state.monthWeek = addDays(state.monthWeek, n * 7); state.monthSel = null; state.monthYm = addDays(state.monthWeek, 3).slice(0, 7); }
+    else state.monthYm = addMonthsYm(ym, n);
+    withTransition(renderMonthTab);
+  }
   var prev = el('button', null, '‹');
-  prev.addEventListener('click', function () { state.monthYm = addMonthsYm(ym, -1); withTransition(renderMonthTab); });
-  var label = el('span', 'mlabel', (+ym.slice(0, 4)) + '年' + (+ym.slice(5, 7)) + '月');
+  prev.setAttribute('aria-label', weekly ? '前の週' : '前の月');
+  prev.addEventListener('click', function () { step(-1); });
+  var label = el('span', 'mlabel', weekly ? md(wkFrom) + '〜' + md(wkTo) : (+ym.slice(0, 4)) + '年' + (+ym.slice(5, 7)) + '月');
   var next = el('button', null, '›');
-  next.addEventListener('click', function () { state.monthYm = addMonthsYm(ym, 1); withTransition(renderMonthTab); });
-  var thisM = el('button', 'thismonth', '今月');
-  var curYm = (MOCK_TODAY || jstTodayString()).slice(0, 7);
-  thisM.disabled = ym === curYm;
-  thisM.addEventListener('click', function () { state.monthYm = curYm; withTransition(renderMonthTab); });
-  nav.appendChild(prev); nav.appendChild(label); nav.appendChild(next); nav.appendChild(thisM);
-  nav.appendChild(el('span', 'mnote', '日付をクリックで詳細・予定の追加'));
+  next.setAttribute('aria-label', weekly ? '次の週' : '次の月');
+  next.addEventListener('click', function () { step(1); });
+  var thisM = el('button', 'thismonth', weekly ? '今週' : '今月');
+  thisM.disabled = weekly ? wkFrom === mondayOfStrict(today) : ym === today.slice(0, 7);
+  thisM.addEventListener('click', function () {
+    state.monthYm = today.slice(0, 7); state.monthWeek = mondayOfStrict(today); state.monthSel = null;
+    withTransition(renderMonthTab);
+  });
+  nav.appendChild(view); nav.appendChild(prev); nav.appendChild(label); nav.appendChild(next); nav.appendChild(thisM);
+  nav.appendChild(el('span', 'mnote', '日付を押すと詳しく見る・予定を足す'));
   root.appendChild(nav);
   root.appendChild(buildKindFilterRow());   /* 区分フィルタ（2026-09-29 から月タブ専用） */
 
-  var events = state.months[ym];
-  if (events === undefined) {           /* 未取得 → 取りに行く */
-    state.months[ym] = null;
-    root.appendChild(el('div', 'stateband', '読み込み中…'));
-    Store.getMonth(ym, function (res) {
-      state.months[res.ym] = (res && res.events) || [];
-      if (state.mode === 'month' && state.monthYm === res.ym) withTransition(renderMonthTab);
-    }, function () {
-      delete state.months[ym];
-      if (state.mode !== 'month' || state.monthYm !== ym) return;
-      root.textContent = '';
-      root.appendChild(nav);
-      root.appendChild(buildKindFilterRow());
-      var sb = el('div', 'stateband', '取得に失敗しました。');
-      var b = el('button', null, '再読み込み');
-      b.addEventListener('click', function () { renderMonthTab(); });
-      sb.appendChild(b);
-      root.appendChild(sb);
+  var missing = yms.filter(function (k) { return state.months[k] === undefined; });
+  if (missing.length) {   /* 未取得 → 取りに行く */
+    missing.forEach(function (k) {
+      state.months[k] = null;
+      Store.getMonth(k, function (res) {
+        state.months[res.ym] = (res && res.events) || [];
+        if (state.mode === 'month') withTransition(renderMonthTab);
+      }, function () {
+        delete state.months[k];
+        if (state.mode !== 'month') return;
+        root.textContent = '';
+        root.appendChild(nav);
+        root.appendChild(buildKindFilterRow());
+        var sb = el('div', 'stateband', '取得に失敗しました。');
+        var rb = el('button', null, '再読み込み');
+        rb.addEventListener('click', function () { renderMonthTab(); });
+        sb.appendChild(rb);
+        root.appendChild(sb);
+      });
     });
-    return;
   }
-  if (events === null) {                /* 取得中 */
+  if (yms.some(function (k) { return !state.months[k]; })) {   /* 取得中 */
     root.appendChild(el('div', 'stateband', '読み込み中…'));
     return;
   }
+  var seen = {}, events = [];
+  yms.forEach(function (k) {
+    state.months[k].forEach(function (r) {
+      var key = r.id ? r.id + '|' + r.date : null;
+      if (key && seen[key]) return;
+      if (key) seen[key] = 1;
+      events.push(r);
+    });
+  });
 
   /* 区分フィルタ（2026-09-18）。全部 OFF なら空カレンダーにせず、その旨を出して終わる */
   var mf = state.monthKindFilter;
@@ -106,6 +146,8 @@ function renderMonthTab() {
   /* スマホはタップで下にその日のリストを展開（セルの中も名前で出す） */
   var compact = window.matchMedia('(max-width: 700px)').matches;
 
+  if (weekly) root.appendChild(monthWeekGrid(wkFrom, today, byDay));
+  else {
   /* グリッド: 月曜始まり・6週分までで当月を覆う */
   var grid = el('div', 'mcal');
   ['月', '火', '水', '木', '金', '土', '日'].forEach(function (w, i) {
@@ -117,7 +159,6 @@ function renderMonthTab() {
   var first = ym + '-01';
   var last = addDays(addMonthsYm(ym, 1) + '-01', -1);
   var cur = mondayOfStrict(first);
-  var today = MOCK_TODAY || jstTodayString();
   while (cur <= last) {
     for (var i = 0; i < 7; i++) {
       var date = addDays(cur, i);
@@ -143,6 +184,7 @@ function renderMonthTab() {
     cur = addDays(cur, 7);
   }
   root.appendChild(grid);
+  }
   if (mf.shinro) root.appendChild(buildSchoolLegend());   /* 進路チェック中だけ学校色の凡例 */
 
   /* 選んだ日の詳細パネル（2026-10-23。PCもスマホも）。予定を押すと編集フォーム、「＋ 予定を追加」で新規 */
@@ -190,6 +232,39 @@ function renderMonthTab() {
     root.appendChild(panel);
     panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
+}
+/* 1週間：曜日ごとの欄に、時刻と中身を省かず並べる。せまい画面では縦に7日 */
+function monthWeekGrid(from, today, byDay) {
+  var wrap = el('div', 'mweek');
+  ['月', '火', '水', '木', '金', '土', '日'].forEach(function (w, i) {
+    var date = addDays(from, i);
+    var day = el('div', 'mw-day');
+    if (i === 5) day.classList.add('sat');
+    if (i === 6) day.classList.add('sun');
+    if (date === today) day.classList.add('is-today');
+    if (state.monthSel === date) day.classList.add('sel');
+    var list = (byDay[date] || { chips: [] }).chips;
+    var head = el('button', 'mw-head');
+    head.type = 'button';
+    head.setAttribute('aria-label', mdw2(date) + ' 予定' + list.length + '件');
+    head.appendChild(el('span', 'w', w));
+    head.appendChild(el('b', null, md(date)));
+    day.appendChild(head);
+    var body = el('div', 'mw-body');
+    list.forEach(function (ch) {
+      var c = monthChip(ch);
+      var rc = ch.rec || {};
+      if (ch.lesson && ch.periods) c.insertBefore(el('span', 'mc-tm', ch.periods), c.firstChild);
+      var sub = [rc.place && rc.place.length ? rc.place.join('・') : '', rc.summary || ''].filter(Boolean).join('　');
+      if (sub) c.appendChild(el('span', 'mw-sub', sub));
+      body.appendChild(c);
+    });
+    if (!list.length) body.appendChild(el('span', 'mw-none', '—'));
+    day.appendChild(body);
+    day.addEventListener('click', function () { state.monthSel = date; renderMonthTab(); });
+    wrap.appendChild(day);
+  });
+  return wrap;
 }
 /* 土日も含めた曜日付き表示（月タブ用） */
 /* 月セルの予定1件。時刻があれば頭に付ける。名前は折り返して全文見せる */

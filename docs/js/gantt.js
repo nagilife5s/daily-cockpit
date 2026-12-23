@@ -235,10 +235,12 @@ var Gantt = (function () {
     var by = {}; today.forEach(function (t) { var k = t.p || ''; by[k] = (by[k] || 0) + 1; });
     return h('section', { class: 'g-card g-today' }, [
       h('b', { class: 'g-tl' }, 'TODAY'), h('em', {}, mdw(M.today)),
+      today.length ? h('span', { class: 'g-tsum' }, '自分のタスク ' + today.length + '件') : null,
       h('div', { class: 'g-tchips' }, Object.keys(by).map(function (k) {
         var p = M.P[k], label = (p ? p.name : 'プロジェクトなし') + ' ' + by[k] + '件';
+        var short = p ? String(p.name).replace(/^R\d+(-R\d+)?[｜|\s]*/, '') : 'その他';
         return h('button', { class: 'g-tchip', title: label, 'aria-label': label, onclick: function () { openSheet(p ? { type: 'project', id: p.id } : { type: 'day', n: M.today }); } },
-          [h('span', {}, p ? p.icon : '・'), h('b', {}, by[k])]);
+          [p && p.icon ? h('span', {}, p.icon) : null, h('span', { class: 'g-tn' }, short), h('b', {}, by[k] + '件')]);
       })),
       !today.length ? h('span', { class: 'g-none' }, '今日のタスクはありません') : null,
       late ? h('span', { class: 'bd late', title: '期限が今日か過ぎた ' + late + '件' }, [svg(I.flag), late]) : null,

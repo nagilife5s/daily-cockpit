@@ -168,6 +168,11 @@ def collect():
     return {'items': items}, book
 
 
+def url_task_ids(links):
+    """時刻の記録で使うのは、項目に貼った URL のリンクだけ（作業の報告文に出てくるだけのページには書かない）"""
+    return task_ids([str(l.get('ref') or '') for l in links or [] if isinstance(l, dict) and l.get('kind') == 'url'])
+
+
 def item_pages(bot, extra, since=0):
     """1つのボットの項目を、新しい順に。since（ミリ秒）より前に更新されたものが出たら、そこで終わる"""
     cursor = None
@@ -194,27 +199,38 @@ def times_plan(state, now):
         for b in bots:
             for i in item_pages(b, ['--all']):
                 if i.get('status') != 'planned':
-                    old.update(task_ids(i.get('links')))
+                    old.update(url_task_ids(i.get('links')))
         state.update(t0=now, since=now, old=sorted(old), tasks={})
     t0, since, old, tasks = state['t0'], state['since'] - 3600000, set(state['old']), state['tasks']
+    gap = now - state['since'] > 300000   # 止まっていた後は、いつ動き始めたか分からないので、開始を書かない
     open_tasks = set()
     for b in bots:
         for i in item_pages(b, []):
             st = i.get('status')
             if st not in OPEN:
                 continue
-            for t in task_ids(i.get('links')):
+            for t in url_task_ids(i.get('links')):
                 open_tasks.add(t)
                 if st == 'in_progress' and t not in old:
-                    tasks.setdefault(t, {}).setdefault('start', now)
+                    e = tasks.setdefault(t, {})
+                    if 'start' not in e:
+                        e['start'] = now
+                        if gap:
+                            e['startSent'] = 'unknown'
         for i in item_pages(b, ['--status', 'done'], since):
             at = i.get('closedAt') or 0
             if i.get('status') != 'done' or at < t0:
                 continue
-            for t in task_ids(i.get('links')):
+            for t in url_task_ids(i.get('links')):
                 e = tasks.setdefault(t, {})
+                if at <= e.get('after', 0):
+                    continue
                 e['closed'] = max(at, e.get('closed', 0))
     state['since'] = now
+    # 担当が AI でなかったタスクは、項目が全部閉じたら控えを空にする（後で AI に任せ直した仕事は書けるように。前の分は書かない）
+    for t, e in tasks.items():
+        if t not in open_tasks and 'not-ai' in (e.get('startSent'), e.get('endSent')):
+            tasks[t] = {'after': max(now, e.get('closed', 0))}
     out = []
     for t, e in tasks.items():
         row = {}

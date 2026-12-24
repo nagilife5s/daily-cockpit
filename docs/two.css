@@ -214,11 +214,13 @@ body.touch #gtd-root .calpop .cf button{min-height:38px;padding:0 16px;font-size
 [data-wd] #tab-today{background:rgba(244,247,251,.88);border-radius:12px;padding:10px 12px 12px}
 @media (min-width:861px){ [data-wd] #today-root > .today-head{top:10px;right:12px} }
 /* 暗い壁紙と、絵が細かい壁紙（みんなの秘密基地）：板ごしに絵が透けて字が読みにくいので、板を白くする */
-[data-wd] #pc-head.range, [data-wd] #app .pane, [data-wd] #app .card.wide, [data-wd] #month-root .mnav{background:rgba(248,250,253,.93)!important}
-[data-wd] .mc-cell.out{opacity:1;background:#e3e9f0;color:#8693a3}
-[data-wd="2"] #tab-science .sci-lh > span, [data-wd="2"] #month-root .sch-legend{background:rgba(248,250,253,.93);border-radius:8px;padding:3px 8px}
+[data-wd="1"] #pc-head.range, [data-wd="1"] #app .pane, [data-wd="1"] #app .card.wide, [data-wd="1"] #month-root .mnav,
+[data-wd="2"] #pc-head.range, [data-wd="2"] #app .pane, [data-wd="2"] #app .card.wide, [data-wd="2"] #month-root .mnav{background:rgba(248,250,253,.93)!important}
+[data-wd="1"] .mc-cell.out, [data-wd="2"] .mc-cell.out{opacity:1;background:#e3e9f0;color:#8693a3}
+/* 3=明るいがキャラのいる壁紙（みんなのコックピット・海辺の休けい）：Day の板と、じかに乗る字の下の板だけ */
+[data-wd="2"] #tab-science .sci-lh > span, [data-wd="2"] #month-root .sch-legend, [data-wd="3"] #tab-science .sci-lh > span, [data-wd="3"] #month-root .sch-legend{background:rgba(248,250,253,.93);border-radius:8px;padding:3px 8px}
 @media (max-width:999px){
-  [data-theme="journey"][data-wd="2"] .top .brand{background:rgba(248,250,253,.9);border-radius:10px;padding:2px 10px 2px 2px}
+  [data-theme="journey"][data-wd="2"] .top .brand, [data-theme="journey"][data-wd="3"] .top .brand{background:rgba(248,250,253,.9);border-radius:10px;padding:2px 10px 2px 2px}
 }
-[data-wd] .sci-lrow.past{opacity:1;background:#e9eef4}
-[data-wd] .sci-lrow.past .sci-lhead{opacity:.7}
+[data-wd="1"] .sci-lrow.past, [data-wd="2"] .sci-lrow.past{opacity:1;background:#e9eef4}
+[data-wd="1"] .sci-lrow.past .sci-lhead, [data-wd="2"] .sci-lrow.past .sci-lhead{opacity:.7}

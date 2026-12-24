@@ -21,21 +21,25 @@ var DC_WALLS = {
             { id: 'castle', name: '城',             css: 'url(themes/bg-journey-castle.jpg)' },
             { id: 'road',  name: 'ロードトリップ', css: 'url(themes/bg-journey.jpg)' },
             { id: 'desert', name: 'Desert',        css: 'url(themes/bg-block-desert.jpg)' },
-            { id: 'freedom', name: 'Freedom',      css: 'url(themes/bg-cockpit-freedom.jpg)' }]
+            { id: 'freedom', name: 'Freedom',      css: 'url(themes/bg-cockpit-freedom.jpg)', dark: true },
+            { id: 'team-cockpit', name: 'みんなのコックピット', css: 'url(themes/bg-team-cockpit.jpg)' },
+            { id: 'team-beach',   name: '海辺の休けい',         css: 'url(themes/bg-team-beach.jpg)' },
+            { id: 'team-stars',   name: '星空の観測',           css: 'url(themes/bg-team-stars.jpg)', dark: true }]
 };
 function dcLs(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function dcLsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
 function dcApplyLook() {
   var t = dcLs('dc.theme'), h = document.documentElement;
   t = 'journey'; h.dataset.theme = t;   /* 見た目は1つにそろえた（2026-12-18）。切り替えるのは壁紙だけ */
-  var css = '';
+  var css = '', dark = false;
   if (t) {
     var id = dcLs('dc.wall.' + t), list = DC_WALLS[t], hit = null;
     if (id === 'none') css = 'none';
     else if (id === 'custom' && dcLs('dc.wall.custom')) css = 'url("' + dcLs('dc.wall.custom') + '")';
-    else { for (var i = 0; i < list.length; i++) if (list[i].id === id) hit = list[i]; css = (hit || list[0]).css; }
+    else { for (var i = 0; i < list.length; i++) if (list[i].id === id) hit = list[i]; css = (hit || list[0]).css; dark = !!(hit || list[0]).dark; }
   }
   if (css) h.style.setProperty('--wall', css); else h.style.removeProperty('--wall');
+  if (dark) h.dataset.wd = '1'; else delete h.dataset.wd;   /* 暗い壁紙の印。壁紙にじかに乗る字を白くする（two.css） */
   var bl = dcLs('dc.blur');   /* 壁紙のぼかし: 0 なし / 1 弱 / 2 強 */
   h.style.setProperty('--wb', bl === '2' ? '18px' : bl === '1' ? '7px' : '0px');
 }
@@ -76,8 +80,8 @@ dcApplyLook();
 <link rel="stylesheet" href="look.css?v=20261223x">
 <link rel="stylesheet" href="gtd.css?v=20261218n">
 <link rel="stylesheet" href="gantt.css?v=20261224b">
-<link rel="stylesheet" href="one.css?v=20261224u">
-<link rel="stylesheet" href="two.css?v=20261224u">
+<link rel="stylesheet" href="one.css?v=20261224v">
+<link rel="stylesheet" href="two.css?v=20261224v">
 </head>
 <body>
 <div id="app">
@@ -368,33 +372,33 @@ dcApplyLook();
 </div>
 
 <script src="api.js?v=20261224r"></script>
-<script src="gtd.js?v=20261224u"></script>
+<script src="gtd.js?v=20261224v"></script>
 <script src="js/core.js?v=20261222s"></script>
 <script src="js/date.js?v=20261222s"></script>
 <script src="js/mock.js?v=20261223t"></script>
 <script src="js/store.js?v=20261224r"></script>
 <script src="js/unsaved.js?v=20261224s"></script>
-<script src="js/model.js?v=20261224u"></script>
+<script src="js/model.js?v=20261224v"></script>
 <script src="js/timeline.js?v=20261222s"></script>
 <script src="js/grid.js?v=20261222s"></script>
 <script src="js/tasks.js?v=20261224r"></script>
-<script src="js/today.js?v=20261224u"></script>
+<script src="js/today.js?v=20261224v"></script>
 <script src="js/panes.js?v=20261222s"></script>
 <script src="js/picker.js?v=20261223s"></script>
-<script src="js/projects.js?v=20261224u"></script>
+<script src="js/projects.js?v=20261224v"></script>
 <script src="js/caldays.js?v=20261223s"></script>
-<script src="js/gantt.js?v=20261224u"></script>
-<script src="js/month.js?v=20261224u"></script>
+<script src="js/gantt.js?v=20261224v"></script>
+<script src="js/month.js?v=20261224v"></script>
 <script src="js/editor.js?v=20261223w"></script>
 <script src="js/docs.js?v=20261222s"></script>
-<script src="js/science.js?v=20261224u"></script>
-<script src="js/check.js?v=20261224u"></script>
-<script src="js/journal.js?v=20261224u"></script>
-<script src="js/boot.js?v=20261224u"></script>
+<script src="js/science.js?v=20261224v"></script>
+<script src="js/check.js?v=20261224v"></script>
+<script src="js/journal.js?v=20261224v"></script>
+<script src="js/boot.js?v=20261224v"></script>
 <script src="js/settings.js?v=20261222s"></script>
-<script src="one.js?v=20261224u"></script>
+<script src="one.js?v=20261224v"></script>
 <script src="js/start.js?v=20261222s"></script>
 <script src="js/newver.js?v=20261223u"></script>
-<script src="approve.js?v=20261224u"></script>
+<script src="approve.js?v=20261224v"></script>
 </body>
 </html>

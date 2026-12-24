@@ -204,3 +204,12 @@ body.touch #gtd-root .calpop .cf button{min-height:38px;padding:0 16px;font-size
   body .ap-acts{gap:6px;flex-wrap:wrap}
   body .ap-btn.ap-ib{padding:0 8px}
 }
+
+/* 暗い壁紙（Freedom・星空の観測）：壁紙にじかに乗る字は白くする（2026-12-24） */
+@media (max-width:999px){
+  [data-theme="journey"][data-wd="1"] .top .brand{color:#fff;text-shadow:0 1px 5px rgba(0,0,30,.7)}
+}
+[data-wd="1"] #tab-science .sci-lh > span, [data-wd="1"] #month-root .sch-legend, [data-wd="1"] #month-root .sch-legend-h{color:#fff;text-shadow:0 1px 4px rgba(0,0,30,.75)}
+/* Day は見出しや授業の行が壁紙にじかに乗るので、暗い壁紙のときだけ明るい板を敷く */
+[data-wd="1"] #tab-today{background:rgba(244,247,251,.88);border-radius:12px;padding:10px 12px 12px}
+@media (min-width:861px){ [data-wd="1"] #today-root > .today-head{top:10px;right:12px} }

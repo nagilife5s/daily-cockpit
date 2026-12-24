@@ -375,11 +375,20 @@
       (S.menu === t.id ? moves(t) : '') + '</div>';
   }
 
+  /* タスクの場所の「実際の幅」で、列の並べ方を決める（画面の幅ではなく。時間割を開くと、Mac でも場所は半分になる）。
+     wmid＝せまい：左に自分と連絡待ち、右に AI の2つを上下に重ねる（iPad と同じ形）。名前は2行まで。wsm＝もっとせまい：1列に積む */
+  var fitObs = null;
+  function fitWidth(R) {
+    var w = R.clientWidth;
+    if (w) { R.classList.toggle('wmid', w < 900); R.classList.toggle('wsm', w < 460); }
+    if (!fitObs && typeof ResizeObserver === 'function') { fitObs = new ResizeObserver(function () { var r = root(); if (r) fitWidth(r); }); fitObs.observe(R); }
+  }
   function byHand(a, b) { return ((a.order == null ? 1e9 : a.order) - (b.order == null ? 1e9 : b.order)) || (a.deadline || '9').localeCompare(b.deadline || '9') || String(a.name).localeCompare(String(b.name), 'ja'); }
 
   function render() {
     var R = root(); if (!R) return;
     if (!wired) wire(R);
+    fitWidth(R);
     loadProjects();
     loadAi();
     var before = {};

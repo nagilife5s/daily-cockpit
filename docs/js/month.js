@@ -64,6 +64,8 @@ function renderMonthTab() {
   dn.appendChild(prev); dn.appendChild(label); dn.appendChild(next); dn.appendChild(thisM);
   nav.appendChild(view);
   nav.appendChild(el('span', 'mnote', '日付を押すと詳しく見る・予定を足す'));
+  var tk = monthTasks(today);
+  nav.appendChild(monthNextDeadline(tk, today, weekly));
   nav.appendChild(dn);
   root.appendChild(nav);
   root.appendChild(buildKindFilterRow());   /* 区分フィルタ（2026-09-29 から月タブ専用） */
@@ -109,7 +111,8 @@ function renderMonthTab() {
     root.appendChild(el('div', 'stateband', '表示する区分が選ばれていません'));
     return;
   }
-  var visibleEvents = events.filter(function (rec) { return !rec.excluded && mf[kindOf(rec)]; });
+  /* 週の表示は「授業」の段があるので、教科の絞り込みに関わらず授業を出す（2026-12-24 直し3回目） */
+  var visibleEvents = events.filter(function (rec) { return !rec.excluded && (mf[kindOf(rec)] || (weekly && MONTH_SUBJECTS.indexOf(kindOf(rec)) >= 0)); });
 
   /* 日別に整理。月タブは【全部見せる】方針（本人要望 2026-09-01）:
      行事系・放課後系はバンド色、授業は学年色、private も金色で出す */
@@ -149,7 +152,7 @@ function renderMonthTab() {
   /* スマホはタップで下にその日のリストを展開（セルの中も名前で出す） */
   var compact = window.matchMedia('(max-width: 700px)').matches;
 
-  if (weekly) root.appendChild(monthWeekGrid(wkFrom, today, byDay));
+  if (weekly) root.appendChild(monthWeekGrid(wkFrom, today, byDay, tk, compact));
   else {
   /* グリッド: 月曜始まり・6週分までで当月を覆う */
   var grid = el('div', 'mcal');
@@ -172,11 +175,13 @@ function renderMonthTab() {
       cell.appendChild(el('span', 'dn', String(+date.slice(8, 10))));
       cell.tabIndex = 0;
       cell.setAttribute('role', 'button');
-      cell.setAttribute('aria-label', mdw2(date) + (byDay[date] ? ' 予定' + byDay[date].chips.length + '件' : ''));
+      var dls = tk.dl[date] || [], dos = tk.todo[date] || [];
+      cell.setAttribute('aria-label', mdw2(date) + (byDay[date] ? ' 予定' + byDay[date].chips.length + '件' : '') + (dls.length ? ' 締切' + dls.length + '件' : '') + (dos.length ? ' やる日のタスク' + dos.length + '件' : ''));
       if (state.monthSel === date) cell.classList.add('sel');
       var d = byDay[date];
       /* スマホも点ではなく名前で出す（2026-09-29）。タップで下に一覧も開く */
       if (d) d.chips.forEach(function (ch) { cell.appendChild(monthChip(ch)); });
+      if (dls.length || dos.length) cell.appendChild(monthTaskFoot(dls, dos, date < today));
       (function (dd) {
         cell.addEventListener('click', function () {
           state.monthSel = dd; renderMonthTab();   /* 下にその日の詳細パネル（2026-10-23。週へはパネルのボタンから） */
@@ -227,6 +232,8 @@ function renderMonthTab() {
       }
       panel.appendChild(r);
     });
+    monthTaskRows(panel, '締切のタスク', tk.dl[sel] || [], 'dl', sel < today);
+    monthTaskRows(panel, 'この日にやるタスク', tk.todo[sel] || [], 'do', false);
     var acts = el('div', 'mc-acts');
     var add = el('button', 'pj-back', '＋ 予定を追加');
     add.addEventListener('click', function (e) {
@@ -241,36 +248,174 @@ function renderMonthTab() {
     if (!compact) panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 }
-/* 1週間：曜日ごとの欄に、時刻と中身を省かず並べる。せまい画面では縦に7日 */
-function monthWeekGrid(from, today, byDay) {
+/* ---- タスクの締切とやる日（2026-12-24 直し3回目）。完了したものは数えない ---- */
+var MONTH_SUBJECTS = ['rika', 'dotoku', 'gakkatsu', 'sogo'];
+var MONTH_FLAG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 14.5v-12M3.5 3h8l-2 3 2 3h-8" fill="currentColor" fill-opacity=".25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function monthTasks(today) {
+  var out = { dl: {}, todo: {}, next: null, over: [] };
+  (typeof DUMMY_TASKS === 'undefined' ? [] : DUMMY_TASKS || []).forEach(function (t) {
+    if (!t || t.status === 'Done') return;
+    if (t.deadline) {
+      var d = String(t.deadline).slice(0, 10);
+      (out.dl[d] = out.dl[d] || []).push(t);
+      if (d < today) out.over.push(t);
+      else if (!out.next || d < String(out.next.deadline).slice(0, 10)) out.next = t;
+    }
+    if (t.date) { var x = String(t.date).slice(0, 10); (out.todo[x] = out.todo[x] || []).push(t); }
+  });
+  out.over.sort(function (a, b) { return a.deadline < b.deadline ? -1 : 1; });
+  return out;
+}
+function monthDaysTo(today, d) { return Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000); }
+/* 上の帯：次の締切まであと何日。押すとその日を開く */
+function monthNextDeadline(tk, today, weekly) {
+  var box = el('span', 'mnext');
+  function go(date) {
+    state.monthSel = date; state.monthYm = date.slice(0, 7); state.monthWeek = mondayOfStrict(date);
+    withTransition(renderMonthTab);
+  }
+  if (tk.over.length) {
+    var o = el('button', 'mnx over'); o.type = 'button';
+    o.innerHTML = MONTH_FLAG;
+    o.appendChild(el('span', null, '締切を過ぎた ' + tk.over.length + '件'));
+    o.title = tk.over.map(function (t) { return md(String(t.deadline).slice(0, 10)) + ' ' + t.name; }).join('\n');
+    o.addEventListener('click', function () { go(String(tk.over[0].deadline).slice(0, 10)); });
+    box.appendChild(o);
+  }
+  if (tk.next) {
+    var d = String(tk.next.deadline).slice(0, 10), n = monthDaysTo(today, d);
+    var same = (tk.dl[d] || []).length;
+    var b = el('button', 'mnx' + (n <= 1 ? ' soon' : '')); b.type = 'button';
+    b.innerHTML = MONTH_FLAG;
+    b.appendChild(el('span', 'lb', '次の締切'));
+    b.appendChild(el('b', null, n === 0 ? '今日' : n === 1 ? '明日' : 'あと' + n + '日'));
+    b.appendChild(el('span', 'nm', md(d) + ' ' + tk.next.name + (same > 1 ? ' ほか' + (same - 1) : '')));
+    b.addEventListener('click', function () { go(d); });
+    box.appendChild(b);
+  } else if (!tk.over.length) box.appendChild(el('span', 'mnx none', '締切のあるタスクはありません'));
+  return box;
+}
+/* 月のマスの下：締切の旗（名前つき、2件まで）と、やる日の件数 */
+function monthTaskFoot(dls, dos, past) {
+  var f = el('div', 'mc-tk');
+  dls.slice(0, 2).forEach(function (t) {
+    var x = el('span', 'mc-dl' + (past ? ' over' : ''));
+    x.innerHTML = MONTH_FLAG; x.appendChild(document.createTextNode(t.name)); x.title = '締切: ' + t.name;
+    f.appendChild(x);
+  });
+  if (dls.length > 2) f.appendChild(el('span', 'mc-dl more' + (past ? ' over' : ''), '締切 ほか' + (dls.length - 2) + '件'));
+  if (dos.length) { var c = el('span', 'mc-do', 'やる日 ' + dos.length + '件'); c.title = dos.map(function (t) { return t.name; }).join('\n'); f.appendChild(c); }
+  return f;
+}
+/* 選んだ日の板に出す、タスクの行。押すとタスクを開く */
+function monthTaskRows(panel, title, list, kind, past) {
+  if (!list.length) return;
+  panel.appendChild(el('h4', 'mc-th', title + ' ' + list.length + '件'));
+  list.forEach(function (t) {
+    var r = el('div', 'row clickable tk');
+    var i = el('i', 'mc-ti ' + kind + (past ? ' over' : ''));
+    if (kind === 'dl') i.innerHTML = MONTH_FLAG;
+    r.appendChild(i);
+    r.appendChild(el('span', 'tm', kind === 'dl' ? (past ? '過ぎた' : '締切') : (t.time || (t.period ? t.period + '校時' : 'やる日'))));
+    var nm = el('span', 'nm'); nm.appendChild(el('b', null, t.name));
+    var sub = [];
+    if (t.assignee === 'AI') sub.push('AIが担当');
+    if (kind === 'dl' && t.date) sub.push('やる日: ' + md(String(t.date).slice(0, 10)));
+    if (kind === 'do' && t.deadline) sub.push('締切: ' + md(String(t.deadline).slice(0, 10)));
+    sub.forEach(function (x) { nm.appendChild(el('div', 'mc-sub', x)); });
+    r.appendChild(nm);
+    r.title = 'クリックでタスクを開く';
+    r.addEventListener('click', function () { if (typeof openTaskEditor === 'function') openTaskEditor(t.id); });
+    panel.appendChild(r);
+  });
+}
+/* 1週間：予定・授業・部活・放課後・タスクの段に分けて、曜日ごとに並べる。せまい画面では縦に7日 */
+var MONTH_ROWS = [['ev', '予定'], ['les', '授業'], ['buk', '部活'], ['aft', '放課後'], ['tk', 'タスク']];
+function monthRowOf(ch) {
+  if (ch.lesson) return 'les';
+  var rc = ch.rec || {};
+  if (kindOf(rc) === 'bukatsu') return 'buk';
+  var c = (rc.periodLabels || []).indexOf('private') >= 0 ? null : classify(rc);
+  if (c && c.after.length && !c.events.length) return 'aft';
+  return 'ev';
+}
+function monthWeekChip(ch) {
+  var c = monthChip(ch);
+  var rc = ch.rec || {};
+  if (ch.lesson && ch.periods) c.insertBefore(el('span', 'mc-tm', ch.periods), c.firstChild);
+  var sub = [rc.place && rc.place.length ? rc.place.join('・') : '', rc.summary || ''].filter(Boolean).join('　');
+  if (sub) c.appendChild(el('span', 'mw-sub', sub));
+  return c;
+}
+function monthWeekTasks(box, dls, dos, past) {
+  dls.forEach(function (t) {
+    var x = el('span', 'mc-dl' + (past ? ' over' : ''));
+    x.innerHTML = MONTH_FLAG; x.appendChild(document.createTextNode(t.name)); x.title = '締切: ' + t.name;
+    box.appendChild(x);
+  });
+  dos.slice(0, 4).forEach(function (t) { var x = el('span', 'mw-do', t.name); if (t.assignee === 'AI') x.classList.add('ai'); box.appendChild(x); });
+  if (dos.length > 4) box.appendChild(el('span', 'mw-do more', 'ほか' + (dos.length - 4) + '件'));
+}
+function monthWeekGrid(from, today, byDay, tk, compact) {
+  var days = [];
+  for (var i = 0; i < 7; i++) {
+    var date = addDays(from, i), rows = { ev: [], les: [], buk: [], aft: [] };
+    ((byDay[date] || { chips: [] }).chips).forEach(function (ch) { rows[monthRowOf(ch)].push(ch); });
+    days.push({ date: date, i: i, rows: rows, dl: tk.dl[date] || [], todo: tk.todo[date] || [], n: ((byDay[date] || { chips: [] }).chips).length });
+  }
+  function has(day, key) { return key === 'tk' ? day.dl.length + day.todo.length > 0 : day.rows[key].length > 0; }
+  function fill(box, day, key) {
+    if (key === 'tk') monthWeekTasks(box, day.dl, day.todo, day.date < today);
+    else day.rows[key].forEach(function (ch) { box.appendChild(monthWeekChip(ch)); });
+  }
+  function head(day, tag) {
+    var h = el(tag, 'mw-head');
+    if (tag === 'button') h.type = 'button';
+    h.setAttribute('aria-label', mdw2(day.date) + ' 予定' + day.n + '件' + (day.dl.length ? ' 締切' + day.dl.length + '件' : ''));
+    h.appendChild(el('span', 'w', '月火水木金土日'.charAt(day.i)));
+    h.appendChild(el('b', null, md(day.date)));
+    return h;
+  }
+  function mark(node, day) {
+    if (day.i === 5) node.classList.add('sat');
+    if (day.i === 6) node.classList.add('sun');
+    if (day.date === today) node.classList.add('is-today');
+    if (state.monthSel === day.date) node.classList.add('sel');
+    node.addEventListener('click', function () { state.monthSel = day.date; renderMonthTab(); });
+  }
   var wrap = el('div', 'mweek');
-  ['月', '火', '水', '木', '金', '土', '日'].forEach(function (w, i) {
-    var date = addDays(from, i);
-    var day = el('div', 'mw-day');
-    if (i === 5) day.classList.add('sat');
-    if (i === 6) day.classList.add('sun');
-    if (date === today) day.classList.add('is-today');
-    if (state.monthSel === date) day.classList.add('sel');
-    var list = (byDay[date] || { chips: [] }).chips;
-    var head = el('button', 'mw-head');
-    head.type = 'button';
-    head.setAttribute('aria-label', mdw2(date) + ' 予定' + list.length + '件');
-    head.appendChild(el('span', 'w', w));
-    head.appendChild(el('b', null, md(date)));
-    day.appendChild(head);
-    var body = el('div', 'mw-body');
-    list.forEach(function (ch) {
-      var c = monthChip(ch);
-      var rc = ch.rec || {};
-      if (ch.lesson && ch.periods) c.insertBefore(el('span', 'mc-tm', ch.periods), c.firstChild);
-      var sub = [rc.place && rc.place.length ? rc.place.join('・') : '', rc.summary || ''].filter(Boolean).join('　');
-      if (sub) c.appendChild(el('span', 'mw-sub', sub));
-      body.appendChild(c);
+  if (compact) {           /* せまい画面：1日ずつ縦に。中身のある段だけ、小さい見出しを付けて出す */
+    days.forEach(function (day) {
+      var d = el('div', 'mw-day'); mark(d, day);
+      d.appendChild(head(day, 'button'));
+      var body = el('div', 'mw-body'), any = false;
+      MONTH_ROWS.forEach(function (r) {
+        if (!has(day, r[0])) return;
+        any = true;
+        var sec = el('div', 'mw-sec'); sec.dataset.row = r[0];
+        sec.appendChild(el('span', 'mw-lab', r[1]));
+        var box = el('div', 'mw-box'); fill(box, day, r[0]); sec.appendChild(box);
+        body.appendChild(sec);
+      });
+      if (!any) body.appendChild(el('span', 'mw-none', '—'));
+      d.appendChild(body);
+      wrap.appendChild(d);
     });
-    if (!list.length) body.appendChild(el('span', 'mw-none', '—'));
-    day.appendChild(body);
-    day.addEventListener('click', function () { state.monthSel = date; renderMonthTab(); });
-    wrap.appendChild(day);
+    return wrap;
+  }
+  /* 広い画面：段を横にそろえる。予定のほかは、その週に1件も無い段を出さない */
+  wrap.classList.add('rows');
+  wrap.appendChild(el('span', 'mw-corner'));
+  days.forEach(function (day) { var h = head(day, 'button'); h.classList.add('mw-h'); mark(h, day); wrap.appendChild(h); });
+  MONTH_ROWS.forEach(function (r) {
+    if (r[0] !== 'ev' && !days.some(function (day) { return has(day, r[0]); })) return;
+    var lab = el('span', 'mw-rlab', r[1]); lab.dataset.row = r[0]; wrap.appendChild(lab);
+    days.forEach(function (day) {
+      var c = el('div', 'mw-cell'); c.dataset.row = r[0]; mark(c, day);
+      fill(c, day, r[0]);
+      if (!has(day, r[0])) c.appendChild(el('span', 'mw-none', '—'));
+      wrap.appendChild(c);
+    });
   });
   return wrap;
 }

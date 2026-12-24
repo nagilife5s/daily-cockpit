@@ -341,9 +341,16 @@ function sideDay() {
   var all = sideDayCache.date === td ? sideDayCache.rows : [];
   var rows = all.filter(function (r) { return r.time; }).sort(function (a, b) { return hmToMin(a.time) - hmToMin(b.time); });
   var allDay = all.filter(function (r) { return !r.time; });
-  box.hidden = !all.length;
+  /* 時間割に置いたタスク（今日・時刻かコマのあるもの）。小さい札でコマに重ねる（2026-12-24 直し3回目） */
+  var placed = (typeof DUMMY_TASKS === 'undefined' ? [] : DUMMY_TASKS || []).filter(function (t) {
+    return t && t.date === td && (t.time || t.period) && t.kind !== '🗑ゴミ箱';
+  }).map(function (t) {
+    var st = t.time ? hmToMin(t.time) : PERIOD_MIN[t.period - 1];
+    return { t: t, st: st };
+  }).filter(function (x) { return typeof x.st === 'number' && !isNaN(x.st); }).sort(function (a, b) { return a.st - b.st; });
+  box.hidden = !all.length && !placed.length;
   box.textContent = '';
-  if (!all.length) return;
+  if (!all.length && !placed.length) return;
   allDay.forEach(function (r) { var c = el('div', 'sd-all', r.name); c.title = '終日　' + r.name; box.appendChild(c); });
   /* 時間の軸（Main の Day と同じ見方）。8時〜17時を基本に、予定がはみ出す日は広げる */
   var spans = rows.map(function (r, i) {
@@ -352,6 +359,7 @@ function sideDay() {
   });
   var lo = 480, hi = 1020;
   spans.forEach(function (x) { lo = Math.min(lo, Math.floor(x.st / 60) * 60); hi = Math.max(hi, Math.ceil(x.en / 60) * 60); });
+  placed.forEach(function (x) { lo = Math.min(lo, Math.floor(x.st / 60) * 60); hi = Math.max(hi, Math.ceil((x.st + 30) / 60) * 60); });
   function pos(m) { return ((m - lo) / (hi - lo) * 100).toFixed(2) + '%'; }
   var tl = el('div', 'sd-tl');
   for (var h = lo; h <= hi; h += 60) {
@@ -368,10 +376,27 @@ function sideDay() {
     var bl = el('div', 'sd-b' + (now >= x.en ? ' past' : (now >= x.st ? ' now' : '')));
     if (x.r.id) { bl.dataset.lid = x.r.id; bl.rec = x.r; }
     bl.style.top = pos(x.st); bl.style.height = ((x.en - x.st) / (hi - lo) * 100).toFixed(2) + '%';
+    if (placed.some(function (y) { return y.st >= x.st && y.st < x.en; })) bl.classList.add('has-k');
     bl.appendChild(el('span', 'sd-n', x.r.name));
     bl.appendChild(el('span', 'sd-t', x.r.time + (x.r.endTime ? '〜' + x.r.endTime : '')));
     if (!x.r.id) bl.title = x.r.time + (x.r.endTime ? '〜' + x.r.endTime : '') + '　' + x.r.name;
     tl.appendChild(bl);
+  });
+  /* タスクの札。同じ時刻に重なるときは、下へずらして並べる。押すとタスクが開く */
+  var slot = {};
+  placed.forEach(function (x) {
+    var n = slot[x.st] = (slot[x.st] || 0) + 1, t = x.t;
+    if (n > 3) return;
+    var k = el('button', 'sd-k' + (t.status === 'Done' ? ' done' : '') + (t.assignee === 'AI' ? ' ai' : ''));
+    k.type = 'button'; k.dataset.tid = t.id;
+    var over = spans.filter(function (y) { return x.st >= y.st && x.st < y.en; });
+    if (over.length) k.classList.add('half');     /* コマと重なる所は右半分、空いている所は帯いっぱい */
+    k.style.top = 'calc(' + pos(x.st) + ' + ' + ((n - 1) * 16 + 1) + 'px)';
+    var more = placed.filter(function (y) { return y.st === x.st; }).length;
+    k.appendChild(el('span', null, n === 3 && more > 3 ? 'ほか' + (more - 2) + '件' : t.name));
+    k.title = (t.time || (t.period + '校時')) + '　' + t.name + (t.status === 'Done' ? '（完了）' : '');
+    k.setAttribute('aria-label', 'タスク ' + k.title);
+    tl.appendChild(k);
   });
   if (now >= lo && now <= hi) { var nl = el('div', 'sd-now'); nl.style.top = pos(now); tl.appendChild(nl); }
   box.appendChild(tl);

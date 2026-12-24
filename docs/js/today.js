@@ -181,6 +181,9 @@ function renderTodaySetup(root, date, j, dd, compact) {
     root.appendChild(w);
   }
 
+  /* 授業と今日のタスクは、いちばん上に置く（2026-12-24 直し3回目）。下で作ってから、この印の後ろへ動かす */
+  var topMark = root.lastChild;
+
   /* 0. 前の日の日記（2026-11-20 本人要望）。前日が空なら、7日以内でいちばん近い日記を出す */
   if (!compact) root.appendChild(setupJournalCard(date));
 
@@ -303,6 +306,11 @@ function renderTodaySetup(root, date, j, dd, compact) {
 
   }
 
+  /* 授業 → タスク → 勤務 → 前の日の日記 → メール → リンク の順に並べ直す */
+  var after = topMark ? topMark.nextSibling : root.firstChild;
+  root.insertBefore(s2, after);
+  if (s3) root.insertBefore(s3, after);
+
   /* 5. セットアップ済 */
   root.appendChild(doneButton(
     j.setupDone ? '今朝のセットアップ済み' : '今朝のセットアップを完了にする',
@@ -313,6 +321,130 @@ function renderTodaySetup(root, date, j, dd, compact) {
 }
 
 /* --------------------------------------------------------------- Close（夜） */
+/* ---- Close：残ったタスクを次の日へ送る（2026-12-24 直し3回目）----
+   動かすのは実施予定日だけ。AI が担当のタスク、完了、期間のあるタスクは「全部」では動かさない */
+function dayOffInfo(d) {
+  var o = window.DC_OFF || { holidays: {}, breaks: [], closed: [] };
+  var w = new Date(d + 'T00:00:00Z').getUTCDay();
+  var inR = function (list) { return (list || []).some(function (r) { return d >= r[0] && d <= r[1]; }); };
+  return { weekend: w === 0 || w === 6, holiday: !!o.holidays[d], closed: inR(o.closed), brk: inR(o.breaks) };
+}
+/* 送り先の候補。work=次の出勤日（土日・祝日・閉庁日を飛ばす）、next=明日そのまま、term=休み明け（休みに入るときだけ） */
+function carryDests(from) {
+  var next = addDays(from, 1), work = next, n = 0;
+  var off = function (d) { var i = dayOffInfo(d); return i.weekend || i.holiday || i.closed; };
+  while (off(work) && n++ < 30) work = addDays(work, 1);
+  var term = null, k = work, m = 0;
+  if (dayOffInfo(work).brk) {
+    while ((dayOffInfo(k).brk || off(k)) && m++ < 60) k = addDays(k, 1);
+    term = k;
+  }
+  var why = '';
+  if (work !== next) { var i = dayOffInfo(next); why = i.closed ? '閉庁日' : i.holiday ? '祝日' : '土日'; }
+  return { next: next, work: work, term: term, why: why };
+}
+function carryMovable(t) { return t.status !== 'Done' && t.assignee !== 'AI' && !!t.date; }
+function closeCarry(date, ts) {
+  var from = date < todayStr() ? todayStr() : date;
+  var D = carryDests(from);
+  var rest = ts.filter(function (t) { return t.status !== 'Done'; });
+  var mine = rest.filter(carryMovable);
+  var bulk = mine.filter(function (t) { return !t.dateEnd; });
+  var ai = rest.filter(function (t) { return t.assignee === 'AI'; }).length;
+  var span = mine.length - bulk.length;
+  var ask = state.closeAsk && state.closeAsk.date === date ? state.closeAsk : null;
+  var dest = ask ? ask.dest : D.work;
+  function label(d) { return d === addDays(todayStr(), 1) ? '明日 ' + mdw(d) : mdw(d); }
+  function pickDate(btn, onPick) {
+    var inp = el('input', 'cl-date'); inp.type = 'date'; inp.min = addDays(todayStr(), 0);
+    inp.setAttribute('aria-label', '送り先の日');
+    btn.parentNode.appendChild(inp);
+    inp.addEventListener('change', function () { var v = inp.value; if (inp.parentNode) inp.parentNode.removeChild(inp); if (v) onPick(v); });
+    inp.addEventListener('blur', function () { setTimeout(function () { if (inp.parentNode && !inp.value) inp.parentNode.removeChild(inp); }, 200); });
+    try { if (inp.showPicker) inp.showPicker(); else inp.focus(); } catch (e) { inp.focus(); }
+  }
+  var out = { bar: null, row: function () { return null; } };
+  if (!rest.length) return out;
+
+  var bar = el('div', 'cl-carry');
+  var top = el('div', 'cl-top');
+  top.appendChild(el('b', 'cl-n', '残り ' + rest.length + '件'));
+  var notes = [];
+  if (ai) notes.push('AIが担当の' + ai + '件');
+  if (span) notes.push('期間のある' + span + '件');
+  if (bulk.length) {
+    var all = el('button', 'cl-all', '全部 ' + label(D.work) + ' へ送る…'); all.type = 'button';
+    all.setAttribute('aria-expanded', String(!!ask));
+    all.addEventListener('click', function () { state.closeAsk = ask ? null : { date: date, dest: D.work }; renderTodayTab(); });
+    top.appendChild(all);
+  }
+  top.appendChild(el('span', 'cl-skip', (bulk.length ? '' : '自分で送れるタスクはありません。') + (notes.length ? notes.join('と、') + 'は「全部」では動かしません' : '完了したタスクは動かしません')));
+  bar.appendChild(top);
+  if (D.why && bulk.length && !ask) bar.appendChild(el('p', 'cl-why', '明日（' + mdw(D.next) + '）は' + D.why + 'なので、次の出勤日の ' + mdw(D.work) + ' をおすすめにしています'));
+
+  if (ask && bulk.length) {            /* 押す前に、件数・名前・送り先を見せて確かめる */
+    var box = el('div', 'cl-ask');
+    box.setAttribute('role', 'group'); box.setAttribute('aria-label', '送る前の確認');
+    box.appendChild(el('p', 'cl-q', bulk.length + '件の実施予定日を ' + mdw(dest) + ' に変えます。期限は変えません。'));
+    var seg = el('div', 'cl-dest');
+    var opts = [[D.work, '次の出勤日', D.why ? '明日は' + D.why : 'おすすめ']];
+    if (D.next !== D.work) opts.push([D.next, '明日そのまま', D.why]);
+    if (D.term && D.term !== D.work) opts.push([D.term, '冬休み明け', '授業が始まる日']);
+    opts.forEach(function (o) {
+      var b = el('button', 'cl-d'); b.type = 'button';
+      b.setAttribute('aria-pressed', String(dest === o[0]));
+      b.appendChild(el('b', null, o[1])); b.appendChild(el('span', null, mdw(o[0]))); if (o[2]) b.appendChild(el('i', null, o[2]));
+      b.addEventListener('click', function () { state.closeAsk.dest = o[0]; renderTodayTab(); });
+      seg.appendChild(b);
+    });
+    var other = el('button', 'cl-d pick'); other.type = 'button';
+    var custom = opts.every(function (o) { return o[0] !== dest; });
+    other.setAttribute('aria-pressed', String(custom));
+    other.appendChild(el('b', null, '日を選ぶ')); other.appendChild(el('span', null, custom ? mdw(dest) : 'カレンダーから'));
+    other.addEventListener('click', function () { pickDate(other, function (v) { state.closeAsk.dest = v; renderTodayTab(); }); });
+    seg.appendChild(other);
+    box.appendChild(seg);
+    var ul = el('ul', 'cl-list');
+    bulk.forEach(function (t) { var li = el('li', null, t.name); if (t.time || t.period) li.appendChild(el('span', 'st', '時刻はそのまま')); ul.appendChild(li); });
+    box.appendChild(ul);
+    var row = el('div', 'cl-go');
+    var go = el('button', 'cl-send', bulk.length + '件を ' + mdw(dest) + ' へ送る'); go.type = 'button';
+    go.addEventListener('click', function () {
+      var list = bulk.map(liveTask).filter(carryMovable);
+      if (!list.length) { state.closeAsk = null; renderTodayTab(); return; }
+      var snaps = list.map(function (t) { return { t: t, snap: taskSnap(t) }; });
+      list.forEach(function (t) { shiftTaskDay(t, dest); syncWeekTask(t); });
+      Store.updateTasks(list.map(function (t) { return { id: t.id, patch: { date: dest, keepTime: true } }; }));
+      state.closeAsk = null;
+      rerenderTasks();
+      showToast(list.length + '件を ' + mdw(dest) + ' へ送りました', function () {
+        snaps.forEach(function (x) { var t = x.t = liveTask(x.t), sn = x.snap; t.date = sn.date; t.dateEnd = sn.dateEnd; t.period = sn.period; t.time = sn.time || null; syncWeekTask(t); });
+        Store.updateTasks(snaps.map(function (x) { return { id: x.t.id, patch: { date: taskDateValue(x.t) } }; }));
+        rerenderTasks();
+      });
+    });
+    var no = el('button', 'cl-no', 'やめる'); no.type = 'button';
+    no.addEventListener('click', function () { state.closeAsk = null; renderTodayTab(); });
+    row.appendChild(go); row.appendChild(no);
+    box.appendChild(row);
+    bar.appendChild(box);
+  }
+  out.bar = bar;
+  out.row = function (t) {             /* 1件ずつ：明日（次の出勤日）／日を選ぶ */
+    if (t.status === 'Done') return null;
+    var a = el('div', 'cl-acts');
+    if (t.assignee === 'AI') { a.appendChild(el('span', 'cl-ai', 'AIが担当（動かしません）')); return a; }
+    var b1 = el('button', 'cl-b', (D.work === addDays(todayStr(), 1) ? '明日へ' : md(D.work) + ' へ')); b1.type = 'button';
+    b1.title = mdw(D.work) + ' に送る' + (D.why ? '（明日は' + D.why + '）' : '');
+    b1.addEventListener('click', function () { setTaskDate(t, D.work); });
+    var b2 = el('button', 'cl-b pick', '日を選ぶ'); b2.type = 'button';
+    b2.addEventListener('click', function () { pickDate(b2, function (v) { setTaskDate(liveTask(t), v); }); });
+    a.appendChild(b1); a.appendChild(b2);
+    return a;
+  };
+  return out;
+}
+
 function renderTodayClose(root, date, j, dd) {
   /* 1. GTDフィードバック（16:45 のスケジュールタスクが書く所見） */
   var s1 = tdySec('今日の所見', 'mega');
@@ -328,7 +460,9 @@ function renderTodayClose(root, date, j, dd) {
   if (!ts.length) {
     s2.appendChild(el('p', 'none', 'この日のタスクはありません'));
   } else {
-    var t2 = el('table', 'tdy-tbl');
+    var carry = closeCarry(date, ts);
+    if (carry.bar) s2.appendChild(carry.bar);
+    var t2 = el('table', 'tdy-tbl cl-tbl');
     var th = el('thead'), htr = el('tr');
     ['タスク', '見込み', '実績'].forEach(function (x, i) {
       var c = el('th', i ? 'n' : null, x); htr.appendChild(c);
@@ -343,6 +477,8 @@ function renderTodayClose(root, date, j, dd) {
       td.appendChild(el('div', null, t.name));
       td.appendChild(el('div', 'st' + (t.status === 'Done' ? ' done' : ''),
         t.status === 'Done' ? '✓ 完了' : (t.status === 'In Progress' ? '進行中' : (t.status === '中断' ? '中断' : (t.status === '確認待ち' ? '確認待ち' : '未着手')))));
+      var acts = carry.row(t);
+      if (acts) td.appendChild(acts);
       tr.appendChild(td);
       var m = (typeof t.mikomi === 'number') ? t.mikomi : null;
       var sp = t.spentMin || 0;

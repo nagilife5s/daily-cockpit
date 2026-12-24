@@ -362,11 +362,23 @@
   /* 授業のふきだし：画面をおおう長い文をやめて、コマの横に小さく出す */
   var pop = null, popOn = null;
   function hidePop() { if (pop) pop.remove(); pop = popOn = null; }
+  /* 左の帯：タスクの札を押すとタスクが開く。コマを押すと（指でも）中身のふきだしが出る（2026-12-24 直し3回目） */
+  document.addEventListener('click', function (e) {
+    var k = e.target.closest('#side-day .sd-k');
+    if (k) { hidePop(); if (typeof openTaskEditor === 'function') openTaskEditor(k.dataset.tid); return; }
+    var b = e.target.closest('#side-day .sd-b[data-lid]');
+    if (b) { if (popOn === b) hidePop(); else showPop(b); }
+  });
   document.addEventListener('mouseover', function (e) {
     var card = e.target.closest('#grid .lesson[data-lid], #grid-school .lesson[data-lid], #side-day .sd-b[data-lid]');
     if (card === popOn) return;
+    if (popOn && popOn.classList.contains('sd-b') && document.body.classList.contains('touch')) return;   /* 指で開いたものは、ほかを押すまで残す */
     hidePop();
     if (!card || d) return;
+    showPop(card);
+  });
+  function showPop(card) {
+    hidePop();
     [card].concat([].slice.call(card.querySelectorAll('[title]'))).forEach(function (n) { if (n === card) n.removeAttribute('title'); });
     var side = card.classList.contains('sd-b'), rec = card.rec || null;
     if (!rec) allSchedules().some(function (l) { return (rec = l.filter(function (r) { return r.id === card.dataset.lid; })[0]); });
@@ -386,8 +398,8 @@
     var x = r.right + 8 + w <= window.innerWidth ? r.right + 8 : Math.max(8, r.left - w - 8);
     pop.style.left = x + 'px';
     pop.style.top = Math.max(8, Math.min(r.top, window.innerHeight - h - 8)) + 'px';
-  });
-  document.addEventListener('pointerdown', hidePop, true);
+  }
+  document.addEventListener('pointerdown', function (e) { if (!(e.target.closest && e.target.closest('#side-day .sd-b[data-lid]'))) hidePop(); }, true);
   document.addEventListener('scroll', hidePop, true);
 
   window.ONE = { applyOrder: applyOrder, drop: drop, tags: tags, showBoard: function () { setPane('board'); } };

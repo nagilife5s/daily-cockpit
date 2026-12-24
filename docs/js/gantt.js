@@ -15,6 +15,7 @@ var Gantt = (function () {
     .split(' ').forEach(function (d) { HOLIDAYS[d] = '祝日'; });
   var BREAKS = [['2026-12-26', '2027-01-08']];
   var CLOSED = [['2026-12-29', '2027-01-03']];
+  window.DC_OFF = { holidays: HOLIDAYS, breaks: BREAKS, closed: CLOSED };   /* Close の「次の出勤日」も同じ表を使う（2026-12-24） */
 
   var S = { weeks: 0, offset: 0, flag: null, open: {}, boxOpen: {}, fold: { stuck: true }, mopen: {}, tray: false, sheet: null, mtab: 'day', mday: null, done: false };
   try { S.done = localStorage.getItem('dc.ganttDone') === '1'; } catch (e) {}

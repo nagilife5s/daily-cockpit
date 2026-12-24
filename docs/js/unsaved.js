@@ -6,7 +6,6 @@
    ・この画面であとから保存できた項目は、古い内容を送らない
    ========================================================================== */
 var UNSAVED_KEY = 'dc.unsaved';
-var UNSAVED_MAX_AGE = 86400000;
 var PATCH_FLAGS = { keepTime: 1, edit: 1, resize: 1 };   /* 単独では意味の無い、書き方の指定 */
 var FN_LABEL = {
   updateTask: 'タスクの変更', deleteTask: 'タスクの削除', createTask: 'タスクの追加', updateOrders: '並び順',
@@ -17,7 +16,7 @@ var unsaved = (function () {
   var list = [];
   try { list = JSON.parse(localStorage.getItem(UNSAVED_KEY) || '[]'); } catch (e) {}
   if (!Array.isArray(list)) list = [];
-  return list.filter(function (e) { return e && e.fn && Date.now() - e.at < UNSAVED_MAX_AGE; });
+  return list.filter(function (e) { return e && e.fn; });   /* 時間がたっても黙って消さない。送るか「やめる」まで残す */
 })();
 var unsavedSending = false;
 var serverTasks = {};   /* 最後に Notion から受け取ったタスクの写し（保存に失敗したら、画面をこれに戻す） */
@@ -43,6 +42,9 @@ function addUnsaved(fn, args, err) {
     (args[0] || []).forEach(function (it) { addUnsaved('updateTask', [it.id, it.patch || {}], err); });
     return;
   }
+  /* 並び順と授業の順番は、1件ずつに分けて残す（1件ごとに、後から変わっていないかを確かめられる） */
+  if (fn === 'updateOrders') { (args[0] || []).forEach(function (x) { addUnsaved('updateTask', [x.id, { order: x.order }], err); }); return; }
+  if (fn === 'setLessonSeqs' && (args[0] || []).length > 1) { args[0].forEach(function (x) { addUnsaved('setLessonSeqs', [[x]], err); }); return; }
   var copy = JSON.parse(JSON.stringify(args));
   var name = fn === 'createTask' || fn === 'createLesson' ? (copy[0] || {}).name : taskNameOf(copy[0]);
   unsaved.push({ k: Date.now() + '-' + Math.random().toString(36).slice(2, 7), fn: fn, args: copy, at: Date.now(), name: name || '' });
@@ -64,46 +66,68 @@ function revertTask(id, patch) {
   syncWeekTask(cur);
   rerenderTasks();
 }
-/* この画面であとから保存できたら、残してある古い内容のうち、同じ項目は送らない */
+/* この画面であとから保存できたら、残してある古い内容のうち、同じ項目は送らない。
+   残った分の「変わっていないか」の基準は、失敗した時刻のまま動かさない（別の端末の変更を見逃さないため） */
 function savedLater(fn, args) {
-  var items = fn === 'updateTasks' ? (args[0] || []).map(function (it) { return ['updateTask', [it.id, it.patch || {}]]; }) : [[fn, args]];
+  var items = fn === 'updateTasks' ? (args[0] || []).map(function (it) { return ['updateTask', [it.id, it.patch || {}]]; })
+    : fn === 'updateOrders' ? (args[0] || []).map(function (x) { return ['updateTask', [x.id, { order: x.order }]]; })
+    : fn === 'setLessonSeqs' ? (args[0] || []).map(function (x) { return ['setLessonSeqs', [[x]]]; })
+    : [[fn, args]];
   var changed = false;
   items.forEach(function (x) {
     var f = x[0], a = x[1];
-    if (['updateTask', 'deleteTask', 'updateLesson', 'deleteLesson', 'updateProject', 'updateDoc', 'updateUnitPlan', 'updateJournalDay'].indexOf(f) < 0) return;
+    if (['updateTask', 'deleteTask', 'updateLesson', 'deleteLesson', 'updateProject', 'updateDoc', 'updateUnitPlan', 'updateJournalDay', 'setLessonSeqs'].indexOf(f) < 0) return;
     var same = f === 'deleteTask' ? ['updateTask', 'deleteTask'] : f === 'deleteLesson' ? ['updateLesson', 'deleteLesson'] : [f];
+    var idOf = function (args) { return f === 'setLessonSeqs' ? args[0][0].id : args[0]; };
     unsaved = unsaved.filter(function (e) {
-      if (same.indexOf(e.fn) < 0 || e.args[0] !== a[0]) return true;
+      if (same.indexOf(e.fn) < 0 || idOf(e.args) !== idOf(a)) return true;
       changed = true;
-      if (f === 'deleteTask' || f === 'deleteLesson') return false;
-      var patch = e.args[1] || {};
-      Object.keys(a[1] || {}).forEach(function (k) { if (k !== 'spent') delete patch[k]; });   /* 計測の分は、足し忘れないよう残す */
-      e.at = Date.now();
+      if (f === 'deleteTask' || f === 'deleteLesson' || f === 'setLessonSeqs') return false;
+      var patch = e.args[1] || {}, now = a[1] || {};
+      Object.keys(now).forEach(function (k) { delete patch[k]; });
+      /* 状態や計測をあとから変えたら、古い計測の分は送らない（取り消した時間が足されないように） */
+      if ('status' in now || 'spent' in now || 'sessionStart' in now) { delete patch.spent; delete patch.sessionStart; delete patch.spentMin; }
       return Object.keys(patch).some(function (k) { return !PATCH_FLAGS[k]; });
     });
   });
   if (changed) keepUnsaved();
 }
+function networkDown(err) { return /返事がありません|Failed to fetch|NetworkError|Load failed/.test(String((err && err.message) || err)); }
 function resendUnsaved() {
   if (unsavedSending || !unsaved.length) return;
   unsavedSending = true; drawUnsaved();
-  var queue = unsaved.slice(), sentIds = {}, conflicts = 0;
+  var queue = unsaved.slice(), sentIds = {}, failedIds = {}, created = [], conflicts = 0, failed = 0;
+  var drop = function (e) { unsaved = unsaved.filter(function (x) { return x !== e; }); keepUnsaved(); };
+  var idOf = function (e) { return e.fn === 'setLessonSeqs' ? String(e.args[0][0].id) : String(e.args[0]); };
   var step = function () {
     var e = queue.shift();
     if (!e) return finish();
     if (unsaved.indexOf(e) < 0) return step();
-    var id = e.args[0], meta = {};
-    var target = unsavedTarget(e.fn, e.args);
-    if (target && !sentIds[String(id)]) meta.guard = { id: target.id, date: target.date, since: e.at };
-    if (e.fn === 'createTask' || e.fn === 'createLesson') meta.dedupe = { since: e.at - 90000 };
+    var id = idOf(e), meta = {};
+    if (failedIds[id]) return step();   /* 同じものの前の分が送れていないときは、順番を守る */
+    var target = e.fn === 'setLessonSeqs' ? { id: id } : unsavedTarget(e.fn, e.args);
+    if (target && !sentIds[id]) meta.guard = { id: target.id, date: target.date, since: e.at };
+    var creating = e.fn === 'createTask' || e.fn === 'createLesson';
+    if (creating) meta.dedupe = { since: e.at - 90000, not: created.slice() };
     writeEpoch++;
     writeQueue = writeQueue.then(function () { return gasRun(e.fn, e.args, meta); }).then(function (res) {
-      if (res && res.conflict) conflicts++; else sentIds[String(id)] = true;
-      unsaved = unsaved.filter(function (x) { return x !== e; });
-      keepUnsaved();
+      if (creating && res && res.id) created.push(res.id);
+      if (res && res.conflict) {
+        conflicts++;
+        var p = e.args[1];
+        /* 計測の分だけは、足しても二重にならないので、捨てずに送る */
+        if (e.fn === 'updateTask' && p && p.spent) {
+          var only = { spent: p.spent };
+          if ('sessionStart' in p) only.sessionStart = p.sessionStart;
+          return gasRun(e.fn, [e.args[0], only], {}).then(function () { drop(e); step(); });
+        }
+      } else sentIds[id] = true;
+      drop(e);
       step();
-    }, function (err) {
-      finish(err);
+    }).catch(function (err) {
+      if (networkDown(err)) return finish(err);
+      failed++; failedIds[id] = true;   /* これだけが送れないときは、ほかは先に送る */
+      step();
     });
   };
   var finish = function (err) {
@@ -111,6 +135,7 @@ function resendUnsaved() {
     drawUnsaved();
     if (conflicts) showToast('別の所で変わっていた ' + conflicts + ' 件は、上書きしないように送りませんでした。今の内容を確かめてください');
     else if (err) showToast('まだ保存できません。電波を確かめて、もう一度送り直してください');
+    else if (failed) showToast(failed + ' 件は、まだ送れません');
     else showToast('送り直しました');
     state.days = {};
     state.projectDetail = {};

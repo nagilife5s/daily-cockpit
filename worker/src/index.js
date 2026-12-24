@@ -839,18 +839,33 @@ function createApi(env) {
     }
     return pages.some(function (pg) { return Date.parse(pg.last_edited_time) > since; });
   }
-  /* 同じ名前のものが、最初に送ったころより後にできていれば、それを返す */
+  /* 同じ中身（名前・日付と時刻・時限・担当・プロジェクト）のものが、最初に送ったころより後にできていれば、それを返す。
+     dedupe.not は、この送り直しでもう数えたもの（同じ中身を2つ足したときに、2つ目を消さない） */
   async function findCreated_(fn, data, dedupe) {
     const name = String((data && data.name) || '').trim().slice(0, 2000);
     const since = Number(dedupe && dedupe.since);
     if (!name || !(since > 0)) return null;
     const task = fn === 'createTask';
+    const skip = ((dedupe && dedupe.not) || []).map(String);
     const rows = await queryAll_(task ? 'task' : 'nagi', { filter: { and: [
       { property: task ? '名前' : 'Name', title: { equals: name } },
       { timestamp: 'created_time', created_time: { on_or_after: new Date(Math.floor(since / 60000) * 60000).toISOString() } }
-    ] } }, 1);
-    if (!rows.length) return null;
-    return task ? mapTask_(rows[0]) : { ok: true, id: rows[0].id };
+    ] } }, 20);
+    const list = function (x) { return (x || []).map(String).sort().join(); };
+    const bare = function (x) { return String(x).replace(/-/g, ''); };
+    const hit = rows.find(function (pg) {
+      if (skip.indexOf(pg.id) >= 0) return false;
+      const p = pg.properties || {};
+      if (task) {
+        return String(propDateRaw_(p['実施予定日']) || '').slice(0, 16) === String(data.date || '').slice(0, 16) &&
+          (propSelect_(p['担当']) === 'AI') === (data.assignee === 'AI') &&
+          list(propRelation_(p['PROJECT']).map(bare)) === list((data.projectIds || []).map(bare));
+      }
+      return String(propDateRaw_(p['日付']) || '').slice(0, 10) === String(data.date || '').slice(0, 10) &&
+        list(propMulti_(p['時限'])) === list(data.periods);
+    });
+    if (!hit) return null;
+    return task ? mapTask_(hit) : { ok: true, id: hit.id };
   }
   async function patchPage_(id, body, failLabel) {
     const r = await request_('https://api.notion.com/v1/pages/' + id, 'patch', body, '2022-06-28');

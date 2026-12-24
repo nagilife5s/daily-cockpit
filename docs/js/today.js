@@ -395,9 +395,11 @@ function closeCarry(date, ts) {
   var bulk = mine.filter(canBulk);
   var ai = rest.filter(function (t) { return t.assignee === 'AI'; }).length;
   var span = mine.filter(function (t) { return !!t.dateEnd; }).length;
-  var ask = state.closeAsk && state.closeAsk.date === date && state.closeAsk.dest > date && state.closeAsk.dest >= todayStr() ? state.closeAsk : null;
+  /* 休みに入る日（次の出勤日が冬休みの中）は、送り先を自動で決めない。確かめる所で、その場で選ぶ（2026-12-24 しんすけさんの決定） */
+  var mustPick = !!D.term;
+  var ask = state.closeAsk && state.closeAsk.date === date && ((mustPick && !state.closeAsk.dest) || (state.closeAsk.dest > date && state.closeAsk.dest >= todayStr())) ? state.closeAsk : null;
   if (!ask) state.closeAsk = null;
-  var dest = ask ? ask.dest : D.work;
+  var dest = ask ? ask.dest : (mustPick ? null : D.work);
   function label(d) { return d === addDays(todayStr(), 1) ? '明日 ' + mdw(d) : (d === todayStr() ? '今日 ' + mdw(d) : mdw(d)); }
   function pickDate(btn, onPick) {
     var inp = el('input', 'cl-date'); inp.type = 'date'; inp.min = addDays(todayStr(), 0);
@@ -423,23 +425,25 @@ function closeCarry(date, ts) {
   if (ai) notes.push('AIが担当の' + ai + '件');
   if (span) notes.push('期間のある' + span + '件');
   if (bulk.length) {
-    var all = el('button', 'cl-all', '全部 ' + label(D.work) + ' へ送る…'); all.type = 'button';
+    var all = el('button', 'cl-all', mustPick ? '全部送る…（送り先を選ぶ）' : '全部 ' + label(D.work) + ' へ送る…'); all.type = 'button';
     all.setAttribute('aria-expanded', String(!!ask));
-    all.addEventListener('click', function () { state.closeAsk = ask ? null : { date: date, dest: D.work }; renderTodayTab(); });
+    all.addEventListener('click', function () { state.closeAsk = ask ? null : { date: date, dest: mustPick ? null : D.work }; renderTodayTab(); });
     top.appendChild(all);
   }
   top.appendChild(el('span', 'cl-skip', (bulk.length ? '' : '自分で送れるタスクはありません。') + (notes.length ? notes.join('と、') + 'は「全部」では動かしません' : '完了したタスクは動かしません')));
   bar.appendChild(top);
-  if (D.why && bulk.length && !ask) bar.appendChild(el('p', 'cl-why', nextWord + '（' + mdw(D.next) + '）は' + D.why + 'なので、次の出勤日の ' + mdw(D.work) + ' をおすすめにしています'));
+  if (mustPick && bulk.length && !ask) bar.appendChild(el('p', 'cl-why', '休みに入るので、送り先は自動で決めません。押した後に選びます'));
+  else if (D.why && bulk.length && !ask) bar.appendChild(el('p', 'cl-why', nextWord + '（' + mdw(D.next) + '）は' + D.why + 'なので、次の出勤日の ' + mdw(D.work) + ' をおすすめにしています'));
 
   if (ask && bulk.length) {            /* 押す前に、件数・名前・送り先を見せて確かめる */
     var box = el('div', 'cl-ask');
     box.setAttribute('role', 'group'); box.setAttribute('aria-label', '送る前の確認');
-    box.appendChild(el('p', 'cl-q', bulk.length + '件の実施予定日を ' + mdw(dest) + ' に変えます。期限は変えません。'));
+    box.appendChild(el('p', 'cl-q', dest ? bulk.length + '件の実施予定日を ' + mdw(dest) + ' に変えます。期限は変えません。'
+      : bulk.length + '件を送る日を選んでください（休みに入るので、自動では決めません）。期限は変えません。'));
     var lateN = bulk.filter(function (t) { return carryLate(t, dest); }).length;
     if (lateN) box.appendChild(el('p', 'cl-late', 'うち ' + lateN + '件は、' + mdw(dest) + ' だと期限を過ぎます（下の赤い印）'));
     var seg = el('div', 'cl-dest');
-    var opts = [[D.work, D.work === todayStr() ? '今日' : '次の出勤日', D.why ? nextWord + 'は' + D.why : 'おすすめ']];
+    var opts = [[D.work, D.work === todayStr() ? '今日' : '次の出勤日', D.why ? nextWord + 'は' + D.why : (mustPick ? '' : 'おすすめ')]];
     if (D.next !== D.work) opts.push([D.next, nextWord + 'そのまま', D.why]);
     if (D.term && D.term !== D.work) opts.push([D.term, '冬休み明け', '授業が始まる日']);
     opts.forEach(function (o) {
@@ -450,7 +454,7 @@ function closeCarry(date, ts) {
       seg.appendChild(b);
     });
     var other = el('button', 'cl-d pick'); other.type = 'button';
-    var custom = opts.every(function (o) { return o[0] !== dest; });
+    var custom = !!dest && opts.every(function (o) { return o[0] !== dest; });
     other.setAttribute('aria-pressed', String(custom));
     other.appendChild(el('b', null, '日を選ぶ')); other.appendChild(el('span', null, custom ? mdw(dest) : 'カレンダーから'));
     other.addEventListener('click', function () { pickDate(other, function (v) { state.closeAsk.dest = v; renderTodayTab(); }); });
@@ -465,8 +469,10 @@ function closeCarry(date, ts) {
     });
     box.appendChild(ul);
     var row = el('div', 'cl-go');
-    var go = el('button', 'cl-send', bulk.length + '件を ' + mdw(dest) + ' へ送る'); go.type = 'button';
+    var go = el('button', 'cl-send', dest ? bulk.length + '件を ' + mdw(dest) + ' へ送る' : '送り先を選ぶと送れます'); go.type = 'button';
+    go.disabled = !dest;
     go.addEventListener('click', function () {
+      if (!dest) return;
       var list = bulk.filter(known).map(liveTask).filter(function (t) { return canBulk(t) && t.date !== dest; });
       if (!list.length) { state.closeAsk = null; renderTodayTab(); return; }
       var snaps = list.map(function (t) { return { t: t, snap: taskSnap(t) }; });

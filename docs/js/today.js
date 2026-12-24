@@ -291,7 +291,7 @@ function renderTodaySetup(root, date, j, dd, compact) {
     pk.addEventListener('click', function () { openTodayPicker(); });
     s3.appendChild(pk);
   }
-  /* 連絡待ちは、朝に全部を1行ずつ見る（登録から長いものが上。たためる。2026-12-24 3列の見本） */
+  /* 連絡待ちは、朝に全部を1行ずつ見る（登録から長いものが上。たためる。2026-12-24 3列） */
   var waits = DUMMY_TASKS.filter(function (t) { return t.kind === '☎連絡待ち' && t.status !== 'Done'; });
   if (waits.length) {
     var age = function (t) { var c = t.created ? String(t.created).slice(0, 10) : ''; return c ? Math.max(0, Math.round((Date.parse(todayStr()) - Date.parse(c)) / 86400000)) : null; };

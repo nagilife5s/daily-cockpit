@@ -1,4 +1,4 @@
-/* タスクを3列にする（2026-12-24 見本）：自分／AI：返事して・確認して／AI：今日の仕事。列の中では流さず、1件1行 */
+/* タスクを3列にする（2026-12-24）：自分／AI：返事して・確認して／AI：今日の仕事。列の中では流さず、1件1行 */
 
 /* ---- 3列の板 ---- */
 #gtd-root .c3{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start;margin-top:4px}
@@ -41,7 +41,7 @@ body:not(.touch) #gtd-root .c3 .k.line .m > .rt{display:none}
 body:not(.touch) #gtd-root .c3 .k.line:hover .m > .rt, body:not(.touch) #gtd-root .c3 .k.line:focus-within .m > .rt{display:inline-flex}
 body.touch #gtd-root .c3 .k.line .rt .mv, body.touch #gtd-root .c3 .k.line .rt .go:not(.fin){display:none}
 body.touch #gtd-root .c3 .k.line .m > .rt{flex:0 0 auto!important;margin:0!important}
-body.touch #gtd-root .c3 .k.line .go.fin{width:44px;height:36px}
+body.touch #gtd-root .c3 .k.line .go.fin{width:44px;height:40px}   /* 指で押す所は 40px 以上（前は高さ 36px だった） */
 #gtd-root .c3 .k.line.ask{border-left-color:#d9822b;background:#fffaf1}
 #gtd-root .c3 .k.line.stop{border-left-color:#c2413f}
 #gtd-root .c3 .k.isopen{box-shadow:0 8px 20px -12px rgba(34,51,72,.6)}
@@ -81,7 +81,7 @@ body.touch #gtd-root .c3 .k.line .go.fin{width:44px;height:36px}
 /* ---- 下の引き出し：選ぶ一覧の入口と、INBOX などの件数 ---- */
 #gtd-root .sh .pickbtn{flex:none;margin-left:8px;border:1px solid #2f6fa8;background:#2f6fa8;color:#fff;border-radius:8px;height:26px;padding:0 12px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
 body.touch #gtd-root .sh .pickbtn{height:40px;font-size:13px}
-@media (max-width:700px){ #gtd-root .sh .pickbtn{order:9;flex:1 1 100%;margin:6px 0 0} }
+@media (max-width:700px){ #gtd-root .sh .pickbtn{order:9;flex:1 1 100%;margin:6px 0 0} }   /* 下の「上を詰める」で、積み残しと同じ段に置き直している */
 #gtd-root .tabs.c3tabs{display:none}
 
 /* ---- iPad縦など：自分を左、AIの2列を右に重ねる ---- */
@@ -266,3 +266,51 @@ body.touch #gtd-root .tabs.c3tabs button{min-height:40px;font-size:12px}
 .tp-r .c.tm{color:#8f3c14;background:#fdebd9;border-radius:5px;padding:0 6px;font-weight:700}
 .tp-g span{font-weight:600;color:#4a596b}
 .daystrip .ds .more{padding:2px 6px}
+
+/* ---- 選ぶ一覧：書いている途中と、結果（一部だけ入らなかったとき） ---- */
+.tp-busy{margin:26px 8px 6px;font-size:15px;font-weight:800;color:#223348}
+.tp-busy2{margin:0 8px 20px;font-size:12.5px;color:#4a596b}
+.tp-h .x:disabled{opacity:.45;cursor:not-allowed}
+.tp-res{margin:12px 4px 8px;font-size:14px;color:#223348}
+.tp-sec{margin:8px 2px;padding:8px 12px;border-radius:9px;border:1px solid #dbe2ee;background:#fff}
+.tp-sec h4{margin:0 0 2px;font-size:13px;font-weight:800;color:#223348}
+.tp-sec p{margin:0 0 4px;font-size:12px;color:#4a596b;line-height:1.5}
+.tp-sec ul{margin:0;padding-left:18px;font-size:13px;line-height:1.7}
+.tp-sec li span{margin-left:8px;font-size:11.5px;color:#8f3c14}
+.tp-sec.ng{border-color:#e3a79f;background:#fff5f3}
+.tp-sec.ng h4{color:#a5332f}
+.tp-sec.ch{border-color:#e6cf8f;background:#fffaf0}
+.tp-sec.ch h4{color:#6b5514}
+.tp-sec.ok h4{color:#1f6b3f}
+
+/* Mac：ポインタを乗せて出るボタン（▶・お願い・日付・⋯）は、行の右はしに「重ねて」出す。行の並びは動かさない。
+   前は並びの中に割り込ませていたので、幅の狭い列では名前が幅0になって消え、⋯ と ▸ が行の外へ押し出された。
+   「✓」は自分の列でいつも出ていて、乗せても同じ場所（▸ のすぐ左）から動かない（2026-12-25） */
+body:not(.touch) #gtd-root .c3 .k.line{position:relative}
+body:not(.touch) #gtd-root .c3 .k.line .m{background-color:inherit}
+body:not(.touch) #gtd-root .c3 .k.line:hover .m > .rt, body:not(.touch) #gtd-root .c3 .k.line:focus-within .m > .rt{position:absolute;right:31px;top:0;bottom:0;align-items:center;padding-left:8px;background-color:inherit;border-radius:0;z-index:3}   /* 担当の顔より上に重ねる（顔に隠れて ⋯ が押せなかった） */
+body:not(.touch) #gtd-root .c3 .k.line .rt .acts{display:contents}
+body:not(.touch) #gtd-root .c3 .k.line .rt .go.fin{order:9}
+
+/* 先の日を開いているとき：自分の列が「その日の分」だと分かるように、見出しに日付を出す（前のボードは列の名前が日付になっていた） */
+#gtd-root .c3h .c3day{font-size:11px;font-weight:700;color:#8a4b00;background:#fff1d6;border-radius:6px;padding:1px 6px;white-space:nowrap}
+
+/* 上を詰める（2026-12-25）。前のボードより、最初のタスクが下がりすぎないように
+   ・iPad：見出しの行の飾りの線をやめて、「選ぶ」ボタン・積み残し・ALL/FOCUS/AUTOPILOT を1行に収める
+   ・iPhone：タブ（自分 n）と同じ中身の列の見出しは出さない */
+@media (max-width:1080px){
+  body.touch #gtd-root .sh:has(.pickbtn) .ln{display:none}
+  body.touch #gtd-root .sh:has(.pickbtn) .pickbtn{margin-right:auto}
+}
+@media (max-width:700px){
+  #gtd-root .sh:has(.pickbtn) .ln{display:none}
+  /* iPhone：見出しは2段。1段目＝TASK・＋・ALL/FOCUS/AUTOPILOT、2段目＝「選ぶ」ボタンと積み残し（言葉は短く）。入らない幅では、今までどおり折り返す */
+  #gtd-root .sh:has(.pickbtn){gap:6px 6px}
+  #gtd-root .sh:has(.pickbtn) .seg{order:1;margin-left:auto}
+  #gtd-root .sh:has(.pickbtn) .seg button{padding-left:8px;padding-right:8px}
+  #gtd-root .sh:has(.pickbtn) .pickbtn{order:9;flex:1 1 150px;margin:0;padding:0 8px}
+  #gtd-root .sh:has(.pickbtn) .carry{order:10;flex:none}
+  #gtd-root .sh:has(.pickbtn) .carry i{display:none}
+  #gtd-root .sh:has(.pickbtn) .carry::after{content:' ›'}
+  #gtd-root .c3 .c3col.me > .c3h{display:none}
+}

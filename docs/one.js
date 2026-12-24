@@ -60,7 +60,7 @@
   }
   brief.addEventListener('click', function () { briefOpen = !briefOpen; drawBrief(); });
   var strip0 = renderDayStrip;
-  /* 連絡と給食は、文字のままいつも出す。入りきらないときだけ「続き」で開く（2026-12-24 3列の見本） */
+  /* 連絡と給食は、文字のままいつも出す。入りきらないときだけ「続き」で開く（2026-12-24 3列） */
   var stripAll = {};
   function stripMore(pane) {
     [].forEach.call(pane.querySelectorAll('.js-daystrip .ds'), function (d) {

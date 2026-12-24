@@ -47,6 +47,24 @@ var Store = {
   updateTask: function (id, patch, done, fail) { enqueueWrite('updateTask', [id, patch], done, fail); },
   /* Worker は1回の呼び出しで Notion に約50回までしか届かないので、分けて送る（2026-12-24） */
   updateTasks: function (items) { for (var i = 0; i < items.length; i += 20) enqueueWrite('updateTasks', [items.slice(i, i + 20)]); },
+  /* 今の値を確かめてから1件書く（選ぶ一覧の「今日に入れる」「元に戻す」。2026-12-25）。
+     patch.expect と違っていたら Worker は書かずに { changed: true, task: 今の値 } を返す。
+     done(err, res)。失敗しても「あとで送り直す」には入れない（どれが入らなかったかを、その場で見せてやり直すため）。
+     ほかの書き込みと同じ列に並べるので、順番は守られる */
+  updateTaskChecked: function (id, patch, done) {
+    writeEpoch++;
+    writeQueue = writeQueue
+      .then(function () { return IS_GAS ? gasRun('updateTask', [id, patch]) : { ok: true, checked: true, task: null }; })
+      .then(function (res) {
+        writeEpoch++;   /* 書き終わった印。この書き込みより前に読み始めた一覧で、画面を上書きさせない */
+        try {
+          if (res && res.ok) { var p = {}; for (var k in patch) if (k !== 'expect') p[k] = patch[k]; savedLater('updateTask', [id, p]); }
+          if (res && res.task) noteServerTasks([res.task]);
+        } catch (e) {}
+        try { done(null, res || { ok: true }); } catch (e) {}   /* 呼んだ側で何か起きても、後ろの書き込みの列は止めない */
+      }, function (err) { try { done(err || new Error('保存できませんでした')); } catch (e) {} });
+    return writeQueue;
+  },
   updateOrders: function (pairs) { for (var i = 0; i < pairs.length; i += 40) enqueueWrite('updateOrders', [pairs.slice(i, i + 40)]); },
   /* タスクの新規作成（2026-09-15）。Notion のページ ID が要るので、done に作成済みタスクが返る */
   createTask: function (data, done) {

@@ -457,7 +457,7 @@
         (waits.length > 3 ? '<i>' + (wopen ? 'たたむ' : 'ほか ' + (waits.length - 3) + ' 件を開く') + '</i>' : '') + '</button>' +
         '<div class="cell wcell" data-col="WAITING" data-lane="focus">' + (wshow.length ? wshow.map(card).join('') : none('連絡待ちはありません')) + '</div></div>';
       var cols = {
-        me: '<section class="c3col me' + (S.cur === 'TODAY' ? ' cur' : '') + '"><h5 class="c3h"><img src="chara/nagira-face.png" alt=""><span>自分</span><em>' + n.me + '</em><small>やる順。つかんで並べ替え</small></h5>' +
+        me: '<section class="c3col me' + (S.cur === 'TODAY' ? ' cur' : '') + '"><h5 class="c3h"><img src="chara/nagira-face.png" alt=""><span>自分</span>' + (dayT() > today() ? '<b class="c3day">' + md(dayT()) + ' の分</b>' : '') + '<em>' + n.me + '</em><small>やる順。つかんで並べ替え</small></h5>' +
           '<div class="cell" data-col="*" data-lane="focus">' + (me.length ? me.map(card).join('') : none('今日の自分のタスクはありません')) + '</div>' + wait + '</section>',
         rv: '<section class="c3col rv' + (S.cur === 'REVIEW' ? ' cur' : '') + '"><h5 class="c3h"><span>AI：返事して・確認して</span><em>' + n.rv + '</em><small class="lg">' + ldot('ask') + '質問' + ldot('chk') + '確認して</small></h5>' +
           '<div class="cell" data-col="REVIEW" data-lane="auto">' + (n.rv ? rvT.map(card).concat(rvA.map(aiCard)).join('') : none('返事を待っているものはありません')) + '</div></section>',
@@ -466,7 +466,7 @@
       };
       var show = S.view === 'FOCUS' ? ['me'] : S.view === 'AUTOPILOT' ? ['rv', 'ai'] : ['me', 'rv', 'ai'];
       if (S.view === 'FOCUS') S.cur = 'TODAY'; else if (S.view === 'AUTOPILOT' && S.cur === 'TODAY') S.cur = 'REVIEW';
-      var tabs = '<div class="tabs c3tabs">' + C3.filter(function (x) { return show.indexOf(x[1]) >= 0; }).map(function (x) { return '<button data-tab="' + x[0] + '" aria-pressed="' + (S.cur === x[0]) + '">' + x[2] + ' ' + n[x[1]] + '</button>'; }).join('') + '</div>';
+      var tabs = '<div class="tabs c3tabs">' + C3.filter(function (x) { return show.indexOf(x[1]) >= 0; }).map(function (x) { return '<button data-tab="' + x[0] + '" aria-pressed="' + (S.cur === x[0]) + '">' + (x[1] === 'me' && dayT() > today() ? md(dayT()) + ' ' : '') + x[2] + ' ' + n[x[1]] + '</button>'; }).join('') + '</div>';
       c3.n = n;
       return tabs + '<div class="c3 v-' + S.view.toLowerCase() + '">' + show.map(function (k) { return cols[k].replace('c3col ' + k + ' cur', 'c3col ' + k + ' cur').replace('class="c3col ' + k + '"', 'class="c3col ' + k + '"'); }).join('') + '</div>';
     }
@@ -514,7 +514,7 @@
       }).join('') + '</ul></details>' : '') + '</div>' +
       '<div class="pane"><div class="sh"><h4 class="en">TASK</h4><button type="button" class="addbtn" data-add="1" aria-label="タスクを追加" title="タスクを追加" aria-expanded="' + R.classList.contains('adding') + '">＋</button><button type="button" class="pickbtn" data-pickopen="1">今日に入れるタスクを選ぶ</button><span class="ln"></span>' +
       (state.selectedDate && state.selectedDate !== dayT() ? '<span class="isnow">ボードは今日の分</span>' : '') +
-      (od ? '<button type="button" class="carry" data-carry="1">積み残し ' + od + '件 → Setup で調整</button>' : '') + seg(['ALL', 'FOCUS', 'AUTOPILOT'], 'view', S.view) + '</div>' +
+      (od ? '<button type="button" class="carry" data-carry="1">積み残し ' + od + '件<i> → Setup で調整</i></button>' : '') + seg(['ALL', 'FOCUS', 'AUTOPILOT'], 'view', S.view) + '</div>' +
       '<div class="addslot"></div>' +
       (loading ? '<p class="gload">読み込んでいます…</p>' : '') +
       c3() + drawer() + '</div>';

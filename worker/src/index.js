@@ -1466,6 +1466,19 @@ function createApi(env) {
       assertId_(taskId);
       patch = patch || {};
       const props = {};
+      /* 書く前に、今の値を確かめる（2026-12-25 選ぶ一覧の「今日に入れる」「元に戻す」）。
+         patch.expect にある項目（種別・予定日・終了日・時刻・状態）が1つでも違えば、何も書かずに今の値を返す。
+         ほかの端末や Notion で変わったタスクを上書きしないため */
+      let pre = null;
+      if (patch.expect && typeof patch.expect === 'object') {
+        pre = await fetchPageOf_(taskId, 'task', 'DB_TASK のページ');
+        const now = mapTask_(pre), ex = patch.expect;
+        const same = ['kind', 'date', 'dateEnd', 'time', 'status'].every(function (k) { return !(k in ex) || (now[k] == null ? null : String(now[k])) === (ex[k] == null ? null : String(ex[k])); });
+        if (!same) return { ok: false, changed: true, checked: true, task: now };
+      }
+      /* 書く前の 実施予定日（Notion の値そのまま）。「元に戻す」で、時刻や終わりの時刻まで同じ値に戻すために返す */
+      const beforeDate = pre ? (((pre.properties || {})['実施予定日'] || {}).date || null) : null;
+      const before = pre ? { dateRaw: beforeDate ? { start: beforeDate.start, end: beforeDate.end || null } : null } : undefined;
       if ('name' in patch) {   /* タスクの編集画面（2026-12-08）。空の名前は書かない */
         const name = String(patch.name || '').trim();
         if (!name) throw new Error('タスク名が空です');
@@ -1477,10 +1490,18 @@ function createApi(env) {
         props['完了日'] = patch.status === 'Done' ? { date: { start: todayJst_() } } : { date: null };
       }
       let dated = null;   /* 日付を変えるときだけ、今の値（終了日）を1件読む */
-      if ('date' in patch) {
+      if ('dateRaw' in patch) {   /* 「元に戻す」だけが使う。今の値を確かめた（expect）ときに限り、前の値をそのまま書く */
+        if (!pre) throw new Error('dateRaw は expect と一緒に使います');
+        const d = patch.dateRaw, iso = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$/;
+        if (d == null) props['実施予定日'] = { date: null };
+        else {
+          if (!iso.test(String(d.start || '')) || (d.end != null && !iso.test(String(d.end)))) throw new Error('日付の形が違います');
+          props['実施予定日'] = { date: { start: String(d.start), end: d.end ? String(d.end) : null } };
+        }
+      } else if ('date' in patch) {
         if (!patch.date) props['実施予定日'] = { date: null };
         else {
-          dated = await fetchPageOf_(taskId, 'task', 'DB_TASK のページ');
+          dated = pre || await fetchPageOf_(taskId, 'task', 'DB_TASK のページ');
           const cur = ((dated.properties || {})['実施予定日'] || {}).date;
           let w;
           if (patch.edit) {   /* 編集画面: 予定日と時刻を書いてから、終了日を画面のとおりにする */
@@ -1521,10 +1542,10 @@ function createApi(env) {
         const ids = (patch.projectIds || []).map(String).filter(x => /^[0-9a-f-]{32,36}$/i.test(x)).slice(0, 5);
         props['PROJECT'] = { relation: ids.map(id => ({ id })) };
       }
-      if (!Object.keys(props).length) return dated ? { ok: true, task: mapTask_(dated) } : { ok: true };
+      if (!Object.keys(props).length) return dated || pre ? { ok: true, checked: !!pre, before: before, task: mapTask_(dated || pre) } : { ok: true };
       const r = await patchPage_(taskId, { properties: props }, 'Notion への保存に失敗しました');
       /* 保存後の実際の値を返す（画面が書いた内容と照合して、食い違いを見つけるため。2026-11-05） */
-      return { ok: true, task: r && r.json ? mapTask_(r.json) : null };
+      return { ok: true, checked: !!pre, before: before, task: r && r.json ? mapTask_(r.json) : null };
     },
 
     async updateOrders(pairs) {

@@ -237,6 +237,7 @@ var Gantt = (function () {
     return h('section', { class: 'g-card g-today' }, [
       h('b', { class: 'g-tl' }, 'TODAY'), h('em', {}, mdw(M.today)),
       today.length ? h('span', { class: 'g-tsum' }, '自分のタスク ' + today.length + '件') : null,
+      typeof openTodayPicker === 'function' ? h('button', { class: 'g-pick', type: 'button', onclick: function () { openTodayPicker(); } }, '＋ 今日に入れるタスクを選ぶ') : null,
       h('div', { class: 'g-tchips' }, Object.keys(by).map(function (k) {
         var p = M.P[k], label = (p ? p.name : 'プロジェクトなし') + ' ' + by[k] + '件';
         var short = p ? String(p.name).replace(/^R\d+(-R\d+)?[｜|\s]*/, '') : 'その他';

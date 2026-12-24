@@ -39,6 +39,9 @@
   /* 多い列は先頭だけ出して、残りは押すと開く（下の AUTOPILOT の段が見えるように）。DONE はふだんたたんでおく */
   var CAP = { INBOX: 5, WAITING: 5, DONE: 0 };
   var NOW_COLS = ['TODAY', 'DOING', 'REVIEW'];   /* 「今日だけ」で出す列 */
+  /* 3列（2026-12-24）：自分／AI：返事して・確認して／AI：今日の仕事。せまい画面の切り替えは S.cur を使う（TODAY=自分、REVIEW=返事して、DOING=AIの仕事） */
+  var C3 = [['TODAY', 'me', '自分'], ['REVIEW', 'rv', '返事して'], ['DOING', 'ai', 'AIの仕事']];
+  var C3CAP = 8;
   var prev = {}, drag = null, wired = false, pjAsked = false;
 
   function onScreen() { return state.mode === 'week' && state.gridMode === 'day'; }
@@ -190,6 +193,8 @@
     var key = p.rk + ':' + p.qi;
     AI.sending[key] = { oi: p.oi, at: Date.now() };
     AI.fast = Date.now() + 150000;   /* しばらくは15秒おきに読み直す */
+    var it = aiItems().filter(function (x) { return x.rk === p.rk; })[0];
+    if (it && aiCol(it) === 'DOING') S.open = null;   /* 全部に返事したら、行を閉じる（3列） */
     render();
     if (typeof IS_GAS !== 'undefined' && !IS_GAS) { showToast('（見本）返事を送りました'); return; }
     function fail(msg) { delete AI.sending[key]; showToast(msg || '返事を送れませんでした。Orcaで返事してください'); render(); }
@@ -223,13 +228,19 @@
     return '<span class="aitag t-' + st + (aiStale() ? ' old' : '') + '">' + word + '</span>';
   }
   function aiCard(a) {
-    var st = aiSaid(a);
-    return '<div class="k notask ' + (st === 'ask' ? 'ask ' : '') + (st === 'stop' ? 'stop' : '') + '">' +
-      '<div class="r"><button class="nm">' + E(a.title || 'タスクのない仕事') + '</button>' + botFace(a.bot, a) + '</div>' +
+    var st = aiSaid(a), key = 'a:' + (a.rk || a.title), open = S.open === key || (S.pend && a.rk && S.pend.rk === a.rk);
+    return '<div class="k notask ' + (open ? 'isopen ' : 'line ') + (st === 'ask' ? 'ask ' : '') + (st === 'stop' ? 'stop' : '') + '" data-ak="' + E(key) + '">' +
+      '<div class="r"><span class="grip gx" aria-hidden="true">⠿</span>' + dot(st === 'run' ? 'run' : st === 'stop' ? 'stop' : st === 'ask' ? 'ask' : 'idle') + '<button class="nm" title="' + E(a.title || '') + '">' + E(a.title || 'タスクのない仕事') + '</button>' + botFace(a.bot, a) + fold(open, a.title) + '</div>' +
       (st === 'ask' ? askHtml(a) : doneHtml(a)) +
       '<div class="m">' + aiTag(a) + '<span class="tag p5">' + E(a.bot) + '</span>' + days(a) + '</div></div>';
   }
 
+  /* 行の先頭の印。AI：緑＝動いている、灰＝まだ、赤＝止まっている、橙＝返事して。自分：▶＝始めた、⏸＝中断 */
+  var DOT = { run: '動いている', idle: 'まだ始めていない', stop: '止まっている', ask: '返事を待っている', chk: '確認を待っている', go: '始めている', pause: '中断している', none: '' };
+  function ldot(k) { return '<i class="dot d-' + k + '" aria-hidden="true"></i>'; }
+  function dot(k) { return '<i class="dot d-' + k + '"' + (DOT[k] ? ' role="img" aria-label="' + DOT[k] + '" title="' + DOT[k] + '"' : ' aria-hidden="true"') + '>' + (k === 'go' ? '▶' : '') + '</i>'; }
+  function fold(open, name) { var w = (name ? '「' + E(name) + '」' : '') + (open ? 'をたたむ' : 'の中身を開く'); if (!name) w = open ? 'たたむ' : '中身を開く'; return '<button type="button" class="fold" data-fold="1" aria-expanded="' + !!open + '" aria-label="' + w + '" title="' + (open ? 'たたむ' : '中身を開く') + '">' + (open ? '▾' : '▸') + '</button>'; }
+  function ageDays(t) { var c = t.created ? String(t.created).slice(0, 10) : ''; return c ? Math.max(0, Math.round((Date.parse(today()) - Date.parse(c)) / 86400000)) : null; }
   function aiKey(t) { var n = t.ai || ''; for (var k in NAME) if (NAME[k] === n) return k; return ''; }
   function avatar(t) {
     var k = aiKey(t), nm = k ? NAME[k] : 'AI';
@@ -342,17 +353,23 @@
     var note = ['DOING', 'REVIEW', 'WAITING'].indexOf(c) >= 0 && memo ? '<p class="memo" title="' + E(memo) + '">' + E(memo) + '</p>' : '';
     var d = t.deadline;
     var cal = d ? '<span class="cal" role="img" tabindex="0" aria-label="期限 ' + md(d) + '" data-tip="期限 ' + md(d) + '"><s>' + (+d.slice(5, 7)) + '</s><b>' + (+d.slice(8, 10)) + '</b></span>' : '';
-    var st = t.status === 'In Progress' ? mark('run', '進行中') : (t.status === '中断' ? mark('pause', '中断中') : '');
+    var st = '';
     var a = aiFor(t), as = aiSaid(a);
     if (as === 'ask' && askHtml(a)) note = askHtml(a);
     else if (a && doneHtml(a)) note = doneHtml(a);
     if (asking(t)) note = '<div class="ansnote">うでまるにお願いしています…（届くまで少しかかります）</div>';
     var when = '';
     if (t.status !== 'Done' && t.date && isPlaced(t)) { var pp = t.period || periodAtMin(taskMin(t)); when = '<span class="when" title="時間に置いてあります">' + (t.date === today() ? '' : md(t.date) + ' ') + (pp ? '①②③④⑤⑥'.charAt(pp - 1) : '') + minToHm(taskMin(t)) + '</span>'; }
-    else if (c === 'TODAY' && t.date && lastDayOf(t) < today()) when = '<span class="when late">積み残し ' + md(t.date) + '</span>';
-    return '<div class="k ' + (as === 'ask' ? 'ask ' : '') + (as === 'stop' ? 'stop' : '') + '" data-id="' + E(t.id) + '">' +
-      '<div class="r"><span class="grip" aria-hidden="true" title="つかんで動かす（上ほど優先）">⠿</span><button class="nm">' + E(t.name) + '</button>' + (a ? botFace(a.bot, a) : (asking(t) ? avatar({ ai: NAME.udemaru }) : (laneOf(t) === 'auto' ? avatar(t) : ''))) + '</div>' + note +
-      '<div class="m">' + aiTag(a) + when + (t.dateEnd && t.date && t.dateEnd > t.date ? '<span class="sm">' + md(t.date) + '〜' + md(t.dateEnd) + '</span>' : '') +
+    else if (c === 'TODAY' && t.date && lastDayOf(t) < today()) when = '<span class="when late"><i>積み残し </i>' + md(t.date) + '</span>';
+    var auto = viewLane(t) === 'auto';
+    var open = S.open === t.id || S.menu === t.id || S.req === t.id || (S.pend && a && a.rk && S.pend.rk === a.rk);
+    var dk = auto ? (as === 'ask' ? 'ask' : t.status === ST_REVIEW ? 'chk' : as === 'stop' || t.status === '中断' ? 'stop' : (as === 'run' || t.status === 'In Progress' || asking(t)) ? 'run' : 'idle')
+                  : (t.status === 'In Progress' ? 'go' : t.status === '中断' ? 'pause' : 'none');
+    var age = c === 'WAITING' && ageDays(t) != null ? '<span class="age' + (ageDays(t) >= 10 ? ' old' : '') + '"><i>登録から</i>' + ageDays(t) + '日</span>' : '';
+    var rv = !auto && t.status === ST_REVIEW ? '<span class="aitag t-ask">確認待ち</span>' : '';
+    return '<div class="k ' + (open ? 'isopen ' : 'line ') + (as === 'ask' ? 'ask ' : '') + (as === 'stop' ? 'stop' : '') + '" data-id="' + E(t.id) + '">' +
+      '<div class="r"><span class="grip" aria-hidden="true" title="つかんで動かす（上ほど優先）">⠿</span>' + dot(dk) + '<button class="nm" title="' + E(t.name) + '">' + E(t.name) + '</button>' + (a ? botFace(a.bot, a) : (asking(t) ? avatar({ ai: NAME.udemaru }) : (laneOf(t) === 'auto' ? avatar(t) : ''))) + fold(open, t.name) + '</div>' + note +
+      '<div class="m">' + aiTag(a) + rv + age + when + (t.dateEnd && t.date && t.dateEnd > t.date ? '<span class="sm">' + md(t.date) + '〜' + md(t.dateEnd) + '</span>' : '') +
       (t.mikomi ? '<span class="sm">~' + fmtMin(t.mikomi) + '</span>' : '') + (spentOf(t) > 0 ? '<span class="sm">計' + fmtMin(spentOf(t)) + '</span>' : '') + (pn ? '<span class="tag ' + pcolor(id) + '">' + E(pn) + '</span>' : '') + cal + st + (a ? days(a) : '') +
       '<span class="rt">' + (S.req === t.id ? '' : acts(t, c)) + (asking(t) || t.status === 'Done' ? '' : '<button type="button" class="mv cl" data-cal="1" aria-label="日付を変える" title="日付を変える">' + CALICON + '</button>') + (asking(t) ? '' : '<button class="mv" aria-label="ほかの列へ移す" title="ほかの列へ移す">⋯</button>') + '</span></div>' + (S.req === t.id ? acts(t, c) : '') +
       (S.menu === t.id ? moves(t) : '') + '</div>';
@@ -412,6 +429,7 @@
     var fresh = !AI.data ? 'AIの今は、まだ届いていません' : (dur(aiAge()) + '前の情報' + (stale ? '。今の状態は分かりません' : ''));
     var cols = NOW_COLS;
     if (cols.indexOf(S.cur) < 0) S.cur = 'TODAY';
+    if (S.open && S.open.indexOf('a:') !== 0 && !byId(S.open)) S.open = null;
     function lane(k, label) {
       return '<div class="row lane ' + k + '"><div class="lb">' + (k === 'focus' ? '<img src="chara/nagira-face.png" alt="自分">' : '') + '<span class="en">' + label + '</span></div>' + cols.map(function (c) {
         var cards = list(c, k).map(card).concat(k === 'auto' ? loose.filter(function (a) { return looseCol(a) === c; }).map(aiCard) : []);
@@ -420,6 +438,37 @@
           (rest > 0 ? '<button class="morebtn" data-more-col="' + c + '">' + (cap ? 'ほか ' + rest + ' 件' : rest + ' 件を見る') + ' ▾</button>' :
             ((c in CAP) && S.more[c] && cards.length > CAP[c] ? '<button class="morebtn" data-more-col="' + c + '">たたむ ▴</button>' : '')) + '</div>';
       }).join('') + '</div>';
+    }
+    /* 3列の板。列の中では流さない（1件1行）。AI の2列は C3CAP 件を超えたら「ほか○件」でたたむ */
+    function c3() {
+      var me = list('TODAY', 'focus').concat(list('DOING', 'focus'), list('REVIEW', 'focus')).sort(byHand);
+      var rvT = list('REVIEW', 'auto'), rvA = loose.filter(function (a) { return looseCol(a) === 'REVIEW'; });
+      var aiT = list('TODAY', 'auto').concat(list('DOING', 'auto')).sort(function (x, y) { return aiRank(x) - aiRank(y) || byHand(x, y); });
+      var aiA = loose.filter(function (a) { var c = looseCol(a); return c === 'DOING' || c === 'TODAY' || (c === 'WAITING' && aiSaid(a) === 'stop'); });
+      function aiRank(t) { var a = aiFor(t), st = aiSaid(a); return st === 'stop' || t.status === '中断' ? 0 : (st === 'run' || t.status === 'In Progress') ? 1 : 2; }
+      var n = { me: me.length, rv: rvT.length + rvA.length, ai: aiT.length + aiA.length };
+      function capped(key, cards) {
+        var cap = S.more[key] ? cards.length : C3CAP, rest = cards.length - cap;
+        return cards.slice(0, cap).join('') + (rest > 0 ? '<button class="morebtn" data-more-col="' + key + '">ほか ' + rest + ' 件を開く</button>' : (S.more[key] && cards.length > C3CAP ? '<button class="morebtn" data-more-col="' + key + '">たたむ ▴</button>' : ''));
+      }
+      function none(tx) { return '<p class="c3none">' + tx + '</p>'; }
+      var wopen = S.drawer === 'WAITING', wshow = wopen ? waits : waits.slice(0, 3);
+      var wait = '<div class="c3wait"><button type="button" class="c3sub" data-drawer="WAITING" data-col="WAITING" aria-expanded="' + wopen + '"><span>☎ 連絡待ち</span><em>' + waits.length + '</em>' +
+        (waits.length > 3 ? '<i>' + (wopen ? 'たたむ' : 'ほか ' + (waits.length - 3) + ' 件を開く') + '</i>' : '') + '</button>' +
+        '<div class="cell wcell" data-col="WAITING" data-lane="focus">' + (wshow.length ? wshow.map(card).join('') : none('連絡待ちはありません')) + '</div></div>';
+      var cols = {
+        me: '<section class="c3col me' + (S.cur === 'TODAY' ? ' cur' : '') + '"><h5 class="c3h"><img src="chara/nagira-face.png" alt=""><span>自分</span><em>' + n.me + '</em><small>やる順。つかんで並べ替え</small></h5>' +
+          '<div class="cell" data-col="*" data-lane="focus">' + (me.length ? me.map(card).join('') : none('今日の自分のタスクはありません')) + '</div>' + wait + '</section>',
+        rv: '<section class="c3col rv' + (S.cur === 'REVIEW' ? ' cur' : '') + '"><h5 class="c3h"><span>AI：返事して・確認して</span><em>' + n.rv + '</em><small class="lg">' + ldot('ask') + '質問' + ldot('chk') + '確認して</small></h5>' +
+          '<div class="cell" data-col="REVIEW" data-lane="auto">' + (n.rv ? rvT.map(card).concat(rvA.map(aiCard)).join('') : none('返事を待っているものはありません')) + '</div></section>',
+        ai: '<section class="c3col ai' + (S.cur === 'DOING' ? ' cur' : '') + '"><h5 class="c3h"><span>AI：今日の仕事</span><em>' + n.ai + '</em><small class="lg">' + ldot('run') + '動いている' + ldot('idle') + 'まだ' + ldot('stop') + '止まっている</small></h5>' +
+          '<div class="cell" data-col="*" data-lane="auto">' + (n.ai ? capped('ai', aiT.map(card).concat(aiA.map(aiCard))) : none('AIの今日の仕事はありません')) + '</div></section>'
+      };
+      var show = S.view === 'FOCUS' ? ['me'] : S.view === 'AUTOPILOT' ? ['rv', 'ai'] : ['me', 'rv', 'ai'];
+      if (S.view === 'FOCUS') S.cur = 'TODAY'; else if (S.view === 'AUTOPILOT' && S.cur === 'TODAY') S.cur = 'REVIEW';
+      var tabs = '<div class="tabs c3tabs">' + C3.filter(function (x) { return show.indexOf(x[1]) >= 0; }).map(function (x) { return '<button data-tab="' + x[0] + '" aria-pressed="' + (S.cur === x[0]) + '">' + x[2] + ' ' + n[x[1]] + '</button>'; }).join('') + '</div>';
+      c3.n = n;
+      return tabs + '<div class="c3 v-' + S.view.toLowerCase() + '">' + show.map(function (k) { return cols[k].replace('c3col ' + k + ' cur', 'c3col ' + k + ' cur').replace('class="c3col ' + k + '"', 'class="c3col ' + k + '"'); }).join('') + '</div>';
     }
     function seg(items, key, curv) {
       return '<span class="seg">' + items.map(function (f) { return '<button data-' + key + '="' + f + '" aria-pressed="' + (curv === f) + '">' + f + '</button>'; }).join('') + '</span>';
@@ -431,7 +480,8 @@
     }
     var loading = state.loading || !state.week;
     var od = typeof overdueTasks === 'function' ? overdueTasks().length : 0;
-    var drawers = [['INBOX', 'INBOX', inCol('INBOX')], ['WAITING', '☎ 連絡待ち', inCol('WAITING')], ['DONE', 'DONE', inCol('DONE')], ['LATER', '明日以降', later0()], ['SOME', 'いつかやる', T.filter(function (t) { return isSomeday(t) && shown(t); }).sort(byHand)]];
+    var waits = inCol('WAITING').slice().sort(function (x, y) { return (ageDays(y) == null ? -1 : ageDays(y)) - (ageDays(x) == null ? -1 : ageDays(x)) || byHand(x, y); });
+    var drawers = [['INBOX', 'INBOX', inCol('INBOX')], ['LATER', '明日以降', later0()], ['SOME', 'いつかやる', T.filter(function (t) { return isSomeday(t) && shown(t); }).sort(byHand)], ['DONE', 'DONE', inCol('DONE')]];
     function later0() { return T.filter(function (t) { return isLater(t) && shown(t); }).sort(function (a, b) { return a.date.localeCompare(b.date) || byHand(a, b); }); }
     function drawer() {
       var open = drawers.filter(function (d) { return d[0] === S.drawer; })[0];
@@ -462,16 +512,12 @@
       (idle.length ? '<details><summary>止まっている（' + idle.length + '）</summary><ul class="rows">' + idle.map(function (id) {
         return '<li><button class="link" data-pj="' + id + '">' + E(pname(id)) + '</button>' + (open[id] ? '' : '<span class="none">未完了のタスクなし</span>') + '</li>';
       }).join('') + '</ul></details>' : '') + '</div>' +
-      '<div class="pane"><div class="sh"><h4 class="en">TASK</h4><button type="button" class="addbtn" data-add="1" aria-label="タスクを追加" title="タスクを追加" aria-expanded="' + R.classList.contains('adding') + '">＋</button><span class="ln"></span>' +
+      '<div class="pane"><div class="sh"><h4 class="en">TASK</h4><button type="button" class="addbtn" data-add="1" aria-label="タスクを追加" title="タスクを追加" aria-expanded="' + R.classList.contains('adding') + '">＋</button><button type="button" class="pickbtn" data-pickopen="1">今日に入れるタスクを選ぶ</button><span class="ln"></span>' +
       (state.selectedDate && state.selectedDate !== dayT() ? '<span class="isnow">ボードは今日の分</span>' : '') +
       (od ? '<button type="button" class="carry" data-carry="1">積み残し ' + od + '件 → Setup で調整</button>' : '') + seg(['ALL', 'FOCUS', 'AUTOPILOT'], 'view', S.view) + '</div>' +
       '<div class="addslot"></div>' +
       (loading ? '<p class="gload">読み込んでいます…</p>' : '') +
-      drawer() +
-      '<div class="tabs">' + cols.map(function (c) { return '<button class="en" data-tab="' + c + '" aria-pressed="' + (S.cur === c) + '">' + (c === 'TODAY' && dayT() > today() ? md(dayT()) : c) + ' ' + count[c] + '</button>'; }).join('') + '</div>' +
-      '<div class="x"><div class="tb n' + cols.length + '"><div class="row hd"><span></span>' + cols.map(function (c) {
-        return '<span class="en">' + (c === 'TODAY' && dayT() > today() ? md(dayT()) : c) + '<em class="' + (c in prev && prev[c] !== count[c] ? 'flash' : '') + '">' + count[c] + '</em></span>';
-      }).join('') + '</div>' + (S.view !== 'FOCUS' ? lane('auto', 'AUTOPILOT') : '') + (S.view !== 'AUTOPILOT' ? lane('focus', 'FOCUS') : '') + '</div></div></div>';
+      c3() + drawer() + '</div>';
     var main = R.querySelector('.gmain');
     if (!main) { R.innerHTML = '<div class="gmain"></div><div class="layer"></div>'; main = R.querySelector('.gmain'); }
     /* AUTOPILOT へ移すときは、どのAIかを選ぶ。担当が替わるだけで、AIへの依頼は出ない */
@@ -483,14 +529,24 @@
     var sc = {};
     [].forEach.call(main.querySelectorAll('.cell'), function (x) { if (x.scrollTop) sc[x.dataset.lane + x.dataset.col] = x.scrollTop; });
     var add = R.querySelector('.oneadd'), typing = add && add.contains(document.activeElement);
+    var fa = document.activeElement, fk = null;
+    if (fa && main.contains(fa)) {
+      var fc = fa.closest('.k'), fkind = ['fold', 'nm', 'c3sub', 'pickbtn', 'morebtn'].filter(function (x) { return fa.classList.contains(x); })[0];
+      if (fkind) fk = { kind: fkind, id: fc ? fc.dataset.id : null, ak: fc ? fc.dataset.ak : null, col: fa.dataset.moreCol || null };
+    }
     main.innerHTML = html;
+    if (fk) {
+      var cards = [].filter.call(main.querySelectorAll('.k'), function (k) { return (fk.id && k.dataset.id === fk.id) || (fk.ak && k.dataset.ak === fk.ak); });
+      var ft = cards.length ? cards[0].querySelector('.' + fk.kind) : (fk.id || fk.ak ? null : main.querySelector('.' + fk.kind + (fk.col ? '[data-more-col="' + fk.col + '"]' : '')));
+      if (ft) { try { ft.focus({ preventScroll: true }); } catch (e3) {} }
+    }
     var slot = main.querySelector('.addslot');
     if (add && slot) { slot.appendChild(add); if (typing) add.querySelector('input').focus(); }
     [].forEach.call(main.querySelectorAll('.cell'), function (x) { var v = sc[x.dataset.lane + x.dataset.col]; if (v) x.scrollTop = v; });
     [].forEach.call(main.querySelectorAll('details'), function (d, i) { if (wasOpen[i]) d.open = true; });
     prev = count;
     var openKey = S.menu ? 'm' + S.menu : S.req ? 'r' + S.req : S.pend ? 'p' + S.pend.rk + S.pend.qi : '';
-    if (openKey && openKey !== S.openKey) { var om = main.querySelector('.lane.auto .menu, .lane.auto .reqcf, .lane.auto .anscf'); if (om) om.scrollIntoView({ block: 'nearest' }); }
+    if (openKey && openKey !== S.openKey) { var om = main.querySelector('.c3 .menu, .c3 .reqcf, .c3 .anscf'); if (om) om.scrollIntoView({ block: 'nearest' }); }
     S.openKey = openKey;
     if (S.menu && !main.querySelector('.menu')) S.menu = null;
     if (S.req && !main.querySelector('.reqcf')) S.req = null;
@@ -604,7 +660,11 @@
       if (c('[data-anscancel]')) { S.pend = null; render(); return; }
       if (c('[data-anssend]')) { sendAnswer(); return; }
       if (c('.opts,.ansnote,.anscf')) return;
-      if (c('.k.notask')) { showToast('このカードは開けません。選択肢のない返事は Orca でします'); return; }
+      if (c('[data-pickopen]')) { if (typeof openTodayPicker === 'function') openTodayPicker(); return; }
+      /* AI の行は、押すとその場で開く（質問とボタン）。開いた後は、名前を押すとタスクが開く */
+      if ((x = c('.k')) && (c('[data-fold]') || (x.classList.contains('line') && x.closest('.c3col.rv, .c3col.ai')))) {
+        var ok = x.dataset.id || x.dataset.ak; S.open = S.open === ok ? null : ok; S.menu = null; S.pend = null; render(); return; }
+      if (c('.k.notask')) { if (!c('.nm')) return; showToast('このカードは開けません。選択肢のない返事は Orca でします'); return; }
       if ((x = c('.k'))) { S.menu = null; openTaskEditor(x.dataset.id); return; }
       if ((x = c('[data-edit]'))) { openTaskEditor(x.dataset.edit); return; }
       if ((x = c('[data-pj]'))) { S.sel = S.sel === x.dataset.pj ? null : x.dataset.pj; render(); return; }
@@ -615,7 +675,7 @@
       if ((x = c('[data-tab]'))) { S.cur = x.dataset.tab; render(); return; }
       if (c('[data-more]')) { state.mode = 'project'; refresh(); }   /* プロジェクトの詳しい画面（GTD の中の画面） */
     });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (S.menu || S.pick || S.pend || S.req || S.cal) && onScreen()) { S.menu = S.pick = S.pend = S.req = S.cal = null; render(); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (S.menu || S.pick || S.pend || S.req || S.cal || S.open) && onScreen()) { if (S.menu || S.pick || S.pend || S.req || S.cal) S.menu = S.pick = S.pend = S.req = S.cal = null; else S.open = null; render(); } });
   }
 
   /* 開いている間は1分おきに読み直す */

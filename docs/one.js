@@ -44,17 +44,43 @@
       if (!c.hidden && c.events.length) ev.push((rec.time ? rec.time + ' ' : '') + rec.name);
     });
     var none = dd.error ? '読めません' : dd.loading ? '…' : '—';
-    var rows = [[date === realToday() ? '今日' : mdw(date), ev.length ? ev.join('・') : (dd.error ? '読めません' : dd.loading ? '…' : '行事・出張なし')], ['連絡', j.renraku || none]];
-    if (briefOpen) rows.push(['日直', j.nichoku || none], ['給食', j.kyushoku || none]);
+    var rows = [[date === realToday() ? '今日' : mdw(date), ev.length ? ev.join('・') : (dd.error ? '読めません' : dd.loading ? '…' : '行事・出張なし')], ['連絡', j.renraku || none], ['給食', j.kyushoku || none]];
+    if (briefOpen) rows.push(['日直', j.nichoku || none]);
     brief.textContent = '';
     rows.forEach(function (r) { var d = el('span', 'br'); d.appendChild(el('b', null, r[0])); d.appendChild(el('span', null, r[1])); brief.appendChild(d); });
-    brief.appendChild(el('i', 'bm', briefOpen ? 'たたむ' : '日直・給食'));
+    var bm = el('i', 'bm', briefOpen ? 'たたむ' : '日直');
+    brief.appendChild(bm);
+    brief.classList.add('c3b');
     brief.classList.toggle('open', briefOpen);
+    if (!briefOpen) requestAnimationFrame(function () {   /* 切れている行があるときだけ「続き」 */
+      var cut = [].some.call(brief.querySelectorAll('.br > span'), function (x) { return x.scrollHeight > x.clientHeight + 2; });
+      if (cut) bm.textContent = '続き';
+    });
     brief.setAttribute('aria-expanded', String(briefOpen));
   }
   brief.addEventListener('click', function () { briefOpen = !briefOpen; drawBrief(); });
   var strip0 = renderDayStrip;
-  window.renderDayStrip = function (pane, date) { strip0(pane, date); try { drawBrief(date); } catch (e) {} };
+  /* 連絡と給食は、文字のままいつも出す。入りきらないときだけ「続き」で開く（2026-12-24 3列の見本） */
+  var stripAll = {};
+  function stripMore(pane) {
+    [].forEach.call(pane.querySelectorAll('.js-daystrip .ds'), function (d) {
+      var kind = (d.className.match(/k-(\w+)/) || [])[1], sp = d.querySelector('span:not(.hicon)'), old = d.querySelector('.more');
+      if (old) old.remove();
+      d.classList.toggle('all', !!stripAll[kind]);
+      if (!sp) return;
+      if (!stripAll[kind] && sp.scrollHeight <= sp.clientHeight + 2) return;
+      var b = el('button', 'more', stripAll[kind] ? 'たたむ' : '続き');
+      b.type = 'button'; b.setAttribute('aria-expanded', String(!!stripAll[kind]));
+      b.addEventListener('click', function () { stripAll[kind] = !stripAll[kind]; stripMore(pane); });
+      d.appendChild(b);
+    });
+  }
+  window.renderDayStrip = function (pane, date) {
+    strip0(pane, date);
+    try { drawBrief(date); } catch (e) {}
+    requestAnimationFrame(function () { try { stripMore(pane); } catch (e) {} });
+  };
+  window.addEventListener('resize', function () { [].forEach.call(document.querySelectorAll('.pane, #pane-pc, #pane-sp'), function (p) { if (p.querySelector('.js-daystrip')) { try { stripMore(p); } catch (e) {} } }); });
 
   function place() {   /* ボードは1枚だけ。画面の幅で置き場所を移す */
     var box = phone.matches ? week : side, before = phone.matches ? document.getElementById('pane-pc') : null;
@@ -328,6 +354,7 @@
     var ids = [].map.call(to.cell.querySelectorAll('.k[data-id]'), function (k) { return k.dataset.id; }).filter(function (i) { return i !== id; });
     var at = to.next ? ids.indexOf(to.next.dataset.id) : ids.length;
     ids.splice(at < 0 ? ids.length : at, 0, id);
+    if (col === '*') col = ['TODAY', 'DOING', 'REVIEW'].indexOf(G.viewCol(t)) >= 0 ? G.viewCol(t) : 'TODAY';   /* 3列（2026-12-24）：TODAY と DOING をまとめた列 */
     if (col !== G.viewCol(t) || ln !== G.viewLane(t)) {
       if (G.move(id, col, ln) === 'pick') { G.state.pick.after = function () { applyOrder(ids, id); }; return; }
     }

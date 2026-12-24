@@ -285,6 +285,36 @@ function renderTodaySetup(root, date, j, dd, compact) {
   });
   s3.appendChild(seg);
   if (date !== todayStr()) s3.appendChild(el('p', 'st', '※ タスク欄は常に「今日」（' + mdw(todayStr()) + '）基準です'));
+  if (typeof openTodayPicker === 'function') {
+    var pk = el('button', 'sw-pick', '＋ 今日に入れるタスクを選ぶ');
+    pk.type = 'button';
+    pk.addEventListener('click', function () { openTodayPicker(); });
+    s3.appendChild(pk);
+  }
+  /* 連絡待ちは、朝に全部を1行ずつ見る（登録から長いものが上。たためる。2026-12-24 3列の見本） */
+  var waits = DUMMY_TASKS.filter(function (t) { return t.kind === '☎連絡待ち' && t.status !== 'Done'; });
+  if (waits.length) {
+    var age = function (t) { var c = t.created ? String(t.created).slice(0, 10) : ''; return c ? Math.max(0, Math.round((Date.parse(todayStr()) - Date.parse(c)) / 86400000)) : null; };
+    waits.sort(function (a, b) { return String(a.created || '9').localeCompare(String(b.created || '9')); });
+    var wd = el('details', 'sw'), ws = el('summary', 'sw-h');
+    wd.open = dcLs('dc.setupWait') !== '0';
+    wd.addEventListener('toggle', function () { dcLsSet('dc.setupWait', wd.open ? null : '0'); });
+    ws.appendChild(el('b', null, '☎ 連絡待ち ' + waits.length + '件'));
+    ws.appendChild(el('span', 'note', '登録から長い順。返事が来ていたら、押して進めてください'));
+    wd.appendChild(ws);
+    var ul = el('ul', 'sw-list');
+    waits.forEach(function (t) {
+      var li = el('li'), nb = el('button', 'n', t.name), d = age(t);
+      nb.type = 'button'; nb.title = t.name;
+      nb.addEventListener('click', function () { openTaskEditor(t.id); });
+      li.appendChild(nb);
+      if (d != null) li.appendChild(el('span', 'age' + (d >= 10 ? ' old' : ''), '登録から' + d + '日'));
+      li.appendChild(el('span', 'go', '›'));
+      ul.appendChild(li);
+    });
+    wd.appendChild(ul);
+    s3.appendChild(wd);
+  }
   var tg = el('div', 'tdy-tasks');
   buildTaskView(tg, state.setupTaskView);
   s3.appendChild(tg);

@@ -1,0 +1,268 @@
+/* タスクを3列にする（2026-12-24 見本）：自分／AI：返事して・確認して／AI：今日の仕事。列の中では流さず、1件1行 */
+
+/* ---- 3列の板 ---- */
+#gtd-root .c3{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start;margin-top:4px}
+#gtd-root .c3.v-focus{grid-template-columns:minmax(0,1fr)}
+#gtd-root .c3.v-autopilot{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#gtd-root .c3col{min-width:0;margin:0;border-radius:12px;padding:8px 8px 10px;background:rgba(238,243,250,.72)}
+#gtd-root .c3col.rv{background:rgba(253,244,226,.78)}
+#gtd-root .c3col.ai{background:rgba(240,236,250,.74)}
+#gtd-root .c3h{display:flex;align-items:center;gap:6px;margin:0 2px 6px;font-size:12.5px;font-weight:800;color:#223348;letter-spacing:.02em;min-height:24px}
+#gtd-root .c3h img{width:22px;height:22px;border-radius:50%;flex:none}
+#gtd-root .c3h em{font-style:normal;font-size:11.5px;font-weight:800;color:#fff;background:#52627a;border-radius:999px;padding:0 7px;line-height:18px}
+#gtd-root .c3col.rv .c3h em{background:#b34f15}
+#gtd-root .c3col.ai .c3h em{background:#6a58b8}
+#gtd-root .c3h small{margin-left:auto;font-size:10.5px;font-weight:600;color:#52627a;white-space:nowrap;display:inline-flex;align-items:center;gap:3px}
+#gtd-root .c3h small.lg .dot{margin-left:6px}
+#gtd-root .c3 .cell{display:flex;flex-direction:column;gap:4px;padding:0;min-height:34px;max-height:none!important;overflow:visible!important;border-radius:8px}
+#gtd-root .c3none{margin:0;padding:7px 8px;font-size:11.5px;color:#5b6b7d}
+
+/* ---- 1件1行 ---- */
+#gtd-root .c3 .k{padding:6px 8px;border-radius:8px;position:relative}
+/* 行の中は1列に並べる：つかむ所・印・名前・札・顔・ボタン・開く */
+#gtd-root .c3 .k.line{display:flex;align-items:center;gap:5px;height:32px;min-height:0;padding:0 4px 0 4px;box-shadow:0 2px 6px -5px rgba(34,51,72,.5);overflow:hidden}
+#gtd-root .c3 .k.line .r, #gtd-root .c3 .k.line .m{display:contents}
+#gtd-root .c3 .k.line .grip{order:0;flex:none}
+#gtd-root .c3 .k.line .dot{order:1}
+#gtd-root .c3 .k.line .nm{order:2;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;font-size:12.5px;line-height:30px;padding:0;margin:0}
+#gtd-root .c3 .k.line .m > *{order:3;flex:none}
+#gtd-root .c3 .k.line .av{order:4;width:20px;height:20px;flex:none;margin:0}
+#gtd-root .c3 .k.line .m > .rt{order:5;margin:0;gap:2px}
+#gtd-root .c3 .k.line .fold{order:6}
+#gtd-root .c3 .k.line p.memo, #gtd-root .c3 .k.line > p, #gtd-root .c3 .k.line .opts, #gtd-root .c3 .k.line .ansnote, #gtd-root .c3 .k.line .ansdone, #gtd-root .c3 .k.line .anscf,
+#gtd-root .c3 .k.line .m .sm, #gtd-root .c3 .k.line .m .tag, #gtd-root .c3 .k.line .m .dots, #gtd-root .c3 .k.line .aitag.t-run, #gtd-root .c3 .c3col.rv .k.line .aitag.t-ask{display:none}
+#gtd-root .c3 .k.line .av img, #gtd-root .c3 .k.line .av .noimg{width:20px;height:20px}
+#gtd-root .c3 .k.line .av .i{display:none}
+#gtd-root .c3 .k.line .av.glow{box-shadow:none}
+#gtd-root .c3 .k.line .cal{transform:scale(.74);transform-origin:center;margin:0 -4px}
+#gtd-root .c3 .k.line .acts{margin:0}
+/* マウスでは、ボタンは乗せた行にだけ出す。指の端末は「✓」だけ出し、ほかは行を開いて押す */
+body:not(.touch) #gtd-root .c3 .k.line .m > .rt{display:none}
+body:not(.touch) #gtd-root .c3 .k.line:hover .m > .rt, body:not(.touch) #gtd-root .c3 .k.line:focus-within .m > .rt{display:inline-flex}
+body.touch #gtd-root .c3 .k.line .rt .mv, body.touch #gtd-root .c3 .k.line .rt .go:not(.fin){display:none}
+body.touch #gtd-root .c3 .k.line .m > .rt{flex:0 0 auto!important;margin:0!important}
+body.touch #gtd-root .c3 .k.line .go.fin{width:44px;height:36px}
+#gtd-root .c3 .k.line.ask{border-left-color:#d9822b;background:#fffaf1}
+#gtd-root .c3 .k.line.stop{border-left-color:#c2413f}
+#gtd-root .c3 .k.isopen{box-shadow:0 8px 20px -12px rgba(34,51,72,.6)}
+#gtd-root .c3 .k.isopen .r{display:flex;align-items:flex-start;gap:5px}
+#gtd-root .c3 .k.isopen .nm{flex:1;text-align:left}
+#gtd-root .c3 .k.isopen .fold{margin-left:2px}
+#gtd-root .c3 .k .opts{display:flex;flex-wrap:wrap;gap:6px}
+#gtd-root .c3 .k .opts button, #gtd-root .c3 .k .opts span{white-space:normal;text-align:left}
+
+/* 先頭の印 */
+#gtd-root .dot{flex:none;display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:50%;font-style:normal;font-size:8px;line-height:1;box-sizing:border-box}
+#gtd-root .dot.d-none{visibility:hidden}
+#gtd-root .dot.d-run{background:#2f9e5b;box-shadow:0 0 0 3px rgba(47,158,91,.2)}
+#gtd-root .dot.d-idle{background:#fff;border:2px solid #7a889c}
+#gtd-root .dot.d-stop{background:#c2413f;border-radius:3px}
+#gtd-root .dot.d-ask{background:#c9710f}
+#gtd-root .dot.d-chk{background:#fff;border:3px solid #c9710f}
+#gtd-root .dot.d-go{width:16px;height:16px;background:#2f6fa8;color:#fff;font-size:8px;padding-left:1px}
+#gtd-root .dot.d-pause{width:16px;height:16px;border-radius:4px;background:#b06a12;position:relative}
+#gtd-root .dot.d-pause::before, #gtd-root .dot.d-pause::after{content:'';position:absolute;top:4px;width:2.5px;height:8px;border-radius:1px;background:#fff}
+#gtd-root .dot.d-pause::before{left:4.5px} #gtd-root .dot.d-pause::after{right:4.5px}
+#gtd-root .fold{flex:none;border:0;background:none;color:transparent;font-size:0;width:22px;height:22px;padding:0;cursor:pointer;border-radius:5px;position:relative}
+#gtd-root .fold::before{content:'';position:absolute;left:50%;top:50%;width:6px;height:6px;border-right:2px solid #52627a;border-bottom:2px solid #52627a;transform:translate(-50%,-70%) rotate(45deg)}
+#gtd-root .fold[aria-expanded="true"]::before{transform:translate(-50%,-30%) rotate(-135deg)}
+#gtd-root .fold:hover{background:rgba(34,51,72,.08)}
+#gtd-root .age{font-size:10.5px;font-weight:700;color:#5b6b7d;background:#e9eef5;border-radius:5px;padding:0 5px;white-space:nowrap}
+#gtd-root .age.old{color:#a5471a;background:#fdebd9}
+
+/* ---- 連絡待ち（自分の列の下に、いつも出す） ---- */
+#gtd-root .c3wait{margin-top:10px;padding-top:8px;border-top:1px dashed #b9c6d8}
+#gtd-root .c3sub{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;padding:2px 2px 5px;font:inherit;font-size:12px;font-weight:800;color:#223348;cursor:pointer;text-align:left}
+#gtd-root .c3sub em{font-style:normal;font-size:11px;color:#fff;background:#8a6d1c;border-radius:999px;padding:0 7px;line-height:17px}
+#gtd-root .c3sub i{margin-left:auto;font-style:normal;font-size:11px;font-weight:700;color:#2f6fa8}
+#gtd-root .c3sub.one-over{outline:2px dashed #3f70a5;outline-offset:2px;border-radius:6px}
+#gtd-root .c3 .wcell .k{border-left-color:#b9952f}
+
+/* ---- 下の引き出し：選ぶ一覧の入口と、INBOX などの件数 ---- */
+#gtd-root .sh .pickbtn{flex:none;margin-left:8px;border:1px solid #2f6fa8;background:#2f6fa8;color:#fff;border-radius:8px;height:26px;padding:0 12px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+body.touch #gtd-root .sh .pickbtn{height:40px;font-size:13px}
+@media (max-width:700px){ #gtd-root .sh .pickbtn{order:9;flex:1 1 100%;margin:6px 0 0} }
+#gtd-root .tabs.c3tabs{display:none}
+
+/* ---- iPad縦など：自分を左、AIの2列を右に重ねる ---- */
+@media (min-width:701px) and (max-width:1080px){
+  #gtd-root .c3{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+  #gtd-root .c3 .c3col.me{grid-row:1 / span 2}
+  #gtd-root .c3.v-autopilot .c3col, #gtd-root .c3.v-focus .c3col{grid-row:auto}
+  #gtd-root .c3h small:not(.lg){display:none}
+}
+#gtd-root .when.late i{font-style:normal}
+/* 指の端末は、横向きの iPad でも2列（行に「✓」が入るので、3列だと名前が読めない） */
+@media (min-width:1081px) and (max-width:1300px){
+  body.touch #gtd-root .c3{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+  body.touch #gtd-root .c3 .c3col.me{grid-row:1 / span 2}
+  body.touch #gtd-root .c3.v-autopilot .c3col, body.touch #gtd-root .c3.v-focus .c3col{grid-row:auto}
+  body.touch #gtd-root .c3.v-focus{grid-template-columns:minmax(0,1fr)}
+  body.touch #gtd-root .c3h small:not(.lg){display:none}
+}
+@media (max-width:700px){ #gtd-root .c3 .k.line .when.late i{display:none} }
+/* ---- iPhone：1列ずつ切り替える ---- */
+@media (max-width:700px){
+  #gtd-root .tabs.c3tabs{display:flex}
+  #gtd-root .c3{grid-template-columns:minmax(0,1fr)!important}
+  #gtd-root .c3 .c3col{display:none}
+  #gtd-root .c3 .c3col.cur{display:block}
+  #gtd-root .c3 .cell{display:flex!important}
+  #gtd-root .c3h small:not(.lg){display:none}
+}
+body.touch #gtd-root .c3 .k.line{height:46px}
+body.touch #gtd-root .c3 .k.line .nm{font-size:13.5px;line-height:44px}
+body.touch #gtd-root .fold{width:40px;height:42px}
+body.touch #gtd-root .c3 .cell{gap:5px}
+body.touch #gtd-root .c3sub{min-height:40px}
+body.touch #gtd-root .dtabs button{min-height:40px}
+
+/* ---- 連絡と給食：上に、文字のままいつも出す。長いときだけ「続き」 ---- */
+@media (min-width:1101px){
+  body.one-day #pane-pc .daystrip{grid-template-columns:auto minmax(0,1.9fr) minmax(0,1.1fr);align-items:start}
+  body.one-day #pane-pc .daystrip .ds{align-items:flex-start;padding-top:4px;padding-bottom:4px}
+  body.one-day #pane-pc .daystrip .ds span:not(.hicon){-webkit-line-clamp:2!important;white-space:normal}
+  body.one-day #pane-pc .daystrip .ds.k-renraku span:not(.hicon), body.one-day #pane-pc .daystrip .ds.k-kyushoku span:not(.hicon){-webkit-line-clamp:3!important}
+  body.one-day #pane-pc .daystrip .ds.all span:not(.hicon){display:block;-webkit-line-clamp:unset!important;white-space:pre-line}
+}
+.daystrip .ds .more{flex:none;align-self:flex-end;border:0;background:none;color:#2f6fa8;font:inherit;font-size:11px;font-weight:800;padding:0 2px;cursor:pointer;white-space:nowrap;text-decoration:underline}
+body.touch .daystrip .ds .more{min-height:32px;padding:0 8px}
+@media (max-width:1100px){
+  body.one-day .one-brief.c3b .br span{white-space:normal;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;text-overflow:clip}
+  body.one-day .one-brief.c3b.open .br span{display:block}
+  body.one-day .one-brief.c3b .bm{grid-row:1 / span 3}
+  body.one-day .one-brief.c3b.open .bm{grid-row:1}
+}
+
+/* ---- 今日に入れるタスクを選ぶ一覧 ---- */
+.tp-veil{position:fixed;inset:0;z-index:400;background:rgba(20,30,48,.42);display:flex;align-items:center;justify-content:center;padding:18px}
+.tp{display:flex;flex-direction:column;width:min(760px,100%);max-height:min(86vh,820px);background:#fcfdff;border-radius:14px;box-shadow:0 30px 70px -20px rgba(20,30,48,.7);overflow:hidden;color:#223348;font-size:13px}
+.tp-h{display:flex;align-items:center;gap:10px;padding:12px 16px 8px}
+.tp-h h3{margin:0;font-size:15px;font-weight:800;letter-spacing:.02em}
+.tp-h .x{margin-left:auto;border:1px solid #cbd7e6;background:#fff;border-radius:8px;height:30px;padding:0 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;color:#223348}
+.tp-f{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 8px;align-items:center}
+.tp-f button{border:1px solid #cbd7e6;background:#fff;border-radius:999px;height:28px;padding:0 11px;font:inherit;font-size:12px;font-weight:700;color:#3d4d63;cursor:pointer}
+.tp-f button[aria-pressed="true"]{background:#2f6fa8;border-color:#2f6fa8;color:#fff}
+.tp-f button b{margin-left:5px;font-weight:800}
+.tp-f input{flex:1 1 140px;min-width:120px;height:28px;border:1px solid #cbd7e6;border-radius:8px;padding:0 9px;font:inherit;font-size:12.5px;background:#fff;color:#223348}
+.tp-l{flex:1 1 auto;min-height:120px;overflow:auto;border-top:1px solid #e3e9f1;border-bottom:1px solid #e3e9f1;background:#f6f9fd;padding:4px 10px 10px}
+.tp-g{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;margin:6px -10px 2px;padding:5px 12px;background:#e8eff8;font-size:11.5px;font-weight:800;color:#223348}
+.tp-g span{font-weight:600;color:#5b6b7d}
+.tp-g button{margin-left:auto;border:0;background:none;color:#2f6fa8;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer}
+.tp-r{display:flex;align-items:center;gap:8px;min-height:32px;padding:2px 6px;border-radius:7px;cursor:pointer}
+.tp-r:hover{background:#fff}
+.tp-r.on{background:#e6f0fb}
+.tp-r input{flex:none;width:16px;height:16px;margin:0}
+.tp-r .n{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-r .ai{flex:none;font-size:10.5px;font-weight:800;color:#5a49a6;background:#ebe7f8;border-radius:5px;padding:0 5px}
+.tp-r .c{flex:none;font-size:11px;color:#5b6b7d;white-space:nowrap}
+.tp-r .c b{color:#2f6fa8}
+.tp-r .c.kd b{color:#a5471a}
+.tp-none{margin:14px 6px;color:#5b6b7d}
+.tp-b{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 16px 12px}
+.tp-b .sum{flex:1 1 220px;font-size:12px;color:#3d4d63;line-height:1.5}
+.tp-b .sum b{color:#223348}
+.tp-b .go{border:1px solid #2f6fa8;background:#2f6fa8;color:#fff;border-radius:9px;height:36px;padding:0 16px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.tp-b .go:disabled{background:#e3e9f1;border-color:#cbd7e6;color:#5b6b7d;cursor:not-allowed}
+.tp-b .no{border:1px solid #cbd7e6;background:#fff;color:#223348;border-radius:9px;height:36px;padding:0 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+body.touch .tp-r{min-height:44px}
+body.touch .tp-r input{width:20px;height:20px}
+body.touch .tp-f button, body.touch .tp-f input, body.touch .tp-h .x{height:40px}
+body.touch .tp-b .go, body.touch .tp-b .no{height:44px}
+@media (max-width:700px){
+  .tp-veil{padding:0;align-items:flex-end}
+  .tp{width:100%;max-height:92vh;border-radius:16px 16px 0 0}
+  .tp-r .c{display:none}
+  .tp-r.on .c{display:inline}
+}
+
+/* ---- Setup：連絡待ちを全部、1行ずつ（タスクの一覧の上。たためる） ---- */
+.sw{margin:2px 0 12px}
+.sw-h{display:flex;align-items:center;gap:10px;cursor:pointer;padding:6px 2px;font-size:13px;color:#223348;list-style:none}
+.sw-h::-webkit-details-marker{display:none}
+.sw-h::before{content:'';flex:none;width:7px;height:7px;border-right:2px solid #52627a;border-bottom:2px solid #52627a;transform:rotate(-45deg);transition:transform .15s}
+.sw[open] > .sw-h::before{transform:rotate(45deg)}
+.sw-h b{font-weight:800}
+.sw-h .note{font-size:11.5px;color:#52627a}
+.sw-list{margin:0;padding:0;list-style:none;border:1px solid #dbe2ee;border-radius:10px;background:#fcfdff;overflow:hidden}
+.sw-list li{display:flex;align-items:center;gap:8px;min-height:34px;padding:2px 10px;border-top:1px solid #edf1f6}
+.sw-list li:first-child{border-top:0}
+.sw-list li:hover{background:#f1f6fc}
+.sw-list button.n{flex:1 1 auto;min-width:0;border:0;background:none;font:inherit;font-size:13px;color:#223348;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;padding:4px 0}
+.sw-list .age{flex:none;font-size:11px;font-weight:700;color:#4a596b;background:#e9eef5;border-radius:5px;padding:0 6px;white-space:nowrap}
+.sw-list .age.old{color:#8f3c14;background:#fdebd9}
+.sw-list .go{flex:none;color:#7a8798;font-size:15px}
+.sw-pick{margin:0 0 8px;border:1px solid #2f6fa8;background:#2f6fa8;color:#fff;border-radius:9px;height:32px;padding:0 14px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
+@media (min-width:1000px){ .sw-list{column-count:2;column-gap:0;column-rule:1px solid #edf1f6} .sw-list li{break-inside:avoid} }
+body.touch .sw-list li{min-height:44px}
+body.touch .sw-pick{height:42px}
+body.touch .sw-h{min-height:44px}
+/* GTD のページの入口 */
+.g-pick{flex:none;border:1px solid #2f6fa8;background:#2f6fa8;color:#fff;border-radius:8px;height:28px;padding:0 12px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+body.touch .g-pick{height:40px}
+
+/* 暗い壁紙でも、列の見出しと下の引き出しが読めるように */
+[data-wd="1"] #gtd-root .c3col{background:rgba(244,247,252,.93)}
+[data-wd="1"] #gtd-root .c3col.rv{background:rgba(255,247,232,.95)}
+[data-wd="1"] #gtd-root .c3col.ai{background:rgba(245,242,253,.95)}
+[data-wd="2"] #gtd-root .c3col, [data-wd="3"] #gtd-root .c3col{background:rgba(238,243,250,.95)}
+[data-wd="2"] #gtd-root .c3col.rv, [data-wd="3"] #gtd-root .c3col.rv{background:rgba(253,244,226,.96)}
+[data-wd="2"] #gtd-root .c3col.ai, [data-wd="3"] #gtd-root .c3col.ai{background:rgba(240,236,250,.96)}
+
+/* ---- レビュー（教員役）を受けた直し ---- */
+/* 印の位置をそろえる（つかめない行にも、同じ幅のすき間） */
+#gtd-root .c3 .grip.gx{visibility:hidden;pointer-events:none}
+/* Mac：自分の行の「✓」は、うすくいつも出す。ほかのボタンは乗せたときに出る */
+body:not(.touch) #gtd-root .c3 .c3col.me > .cell .k.line .m > .rt{display:inline-flex}
+body:not(.touch) #gtd-root .c3 .c3col.me > .cell .k.line:not(:hover):not(:focus-within) .rt .go:not(.fin),
+body:not(.touch) #gtd-root .c3 .c3col.me > .cell .k.line:not(:hover):not(:focus-within) .rt .mv{display:none}
+body:not(.touch) #gtd-root .c3 .c3col.me > .cell .k.line:not(:hover):not(:focus-within) .rt .go.fin{opacity:.5}
+/* 指の端末：連絡待ちの行は「✓」を出さず（開いて押す）、名前に幅を回す。日数の札は短く。「✓」と開くボタンは離す */
+body.touch #gtd-root .c3 .wcell .k.line .m > .rt{display:none}
+body.touch #gtd-root .c3 .k.line .m > .rt{margin-right:8px!important}
+@media (max-width:1080px){ #gtd-root .c3 .k.line .age i{display:none} }
+#gtd-root .age i{font-style:normal}
+/* 「ほか○件を開く」は、はっきり見せる */
+#gtd-root .c3 .morebtn{border:1px solid #b9c6d8;background:#fff;color:#2f6fa8;font-weight:800;font-size:12px;border-radius:8px;min-height:30px;cursor:pointer}
+body.touch #gtd-root .c3 .morebtn{min-height:42px}
+/* FOCUS だけのときは、広がりすぎない */
+#gtd-root .c3.v-focus > .c3col{max-width:760px}
+/* 選ぶ一覧 */
+.tp-f button.sel{border-color:#2f6fa8;color:#2f6fa8}
+.tp-f button.sel[aria-pressed="true"]{color:#fff}
+.tp-last{display:flex;align-items:center;gap:10px;margin:8px 0 2px;padding:7px 10px;border-radius:8px;background:#fff7e3;border:1px solid #e6cf8f;font-size:12.5px;color:#5d4a10}
+.tp-last button{margin-left:auto;border:1px solid #b9952f;background:#fff;color:#5d4a10;border-radius:7px;height:28px;padding:0 12px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.tp-b.ask{background:#fff7e3}
+.tp-r .c.ag{font-weight:700;color:#4a596b;background:#e9eef5;border-radius:5px;padding:0 6px}
+.tp-r .c.ag.old{color:#8f3c14;background:#fdebd9}
+@media (max-width:700px){ .tp-r .c.dl{display:inline} .tp-r{flex-wrap:wrap;padding-top:4px;padding-bottom:4px} .tp-r .n{flex-basis:60%} }
+body.touch .tp-last button{height:40px}
+
+/* ---- レビュー（デザイナー役）を受けた直し ---- */
+/* キーボードの枠が切れないように */
+#gtd-root .c3 .k.line .nm:focus-visible{outline:2px solid #2f6fa8;outline-offset:-2px;border-radius:5px}
+/* 開いたカードは、閉じた行より弱く見えないように */
+#gtd-root .c3 .k.isopen .r{align-items:center;min-height:30px}
+#gtd-root .c3 .k.isopen .nm{font-size:13px;line-height:1.45;padding:3px 0;font-weight:700}
+body.touch #gtd-root .c3 .k.isopen .nm{font-size:14px}
+/* AI の列は、今の画面と同じ紫の帯 */
+#gtd-root .c3col.ai .k, #gtd-root .c3col.rv .k:not(.ask){border-left-color:#8b76cc}
+#gtd-root .c3col.ai .when{color:#5a49a6;background:#ebe7f8}
+#gtd-root .c3 .k .aitag.t-stop{color:#a5332f;background:#fdecea}
+/* 広い画面では、自分の行にプロジェクトの札も出す */
+@media (min-width:1600px){ body:not(.touch) #gtd-root .c3 .c3col.me > .cell .k.line .m .tag{display:inline-block;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} }
+/* 指の端末のせまい列：名前は2行まで出す（1行で切れて読めないより、読めるほうを取る） */
+@media (max-width:1300px){
+  body.touch #gtd-root .c3 .k.line{height:auto;min-height:46px;padding-top:3px;padding-bottom:3px}
+  body.touch #gtd-root .c3 .k.line .nm{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3;padding:2px 0}
+}
+body.touch #gtd-root .fold{width:44px}
+body.touch #gtd-root .tabs.c3tabs button{min-height:40px;font-size:12px}
+#gtd-root .c3h{flex-wrap:wrap}
+#gtd-root .c3h > span{white-space:nowrap}
+@media (max-width:1080px){ #gtd-root .c3h small.lg{flex-basis:100%;margin-left:0} }
+/* 選ぶ一覧：期限は「変わること」と別の見た目。時刻が外れる行は目立たせる */
+.tp-r .c.dl:not(.ag){color:#a5332f;font-weight:700}
+.tp-r .c.tm{color:#8f3c14;background:#fdebd9;border-radius:5px;padding:0 6px;font-weight:700}
+.tp-g span{font-weight:600;color:#4a596b}
+.daystrip .ds .more{padding:2px 6px}

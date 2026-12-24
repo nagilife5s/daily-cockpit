@@ -108,3 +108,7 @@ body.touch .cl-d{min-height:44px}
 /* ---- 15 Science：今か次の授業に印 ---- */
 .sci-lrow.is-now{border-color:#d98a1c;box-shadow:0 0 0 2px rgba(217,138,28,.35)}
 .sci-lrow .nowtag{flex:none;font-size:10.5px;font-weight:800;color:#fff;background:#d98a1c;border-radius:999px;padding:1px 8px;align-self:center}
+
+/* Close：全部送った後の「元に戻す」（開き直すまで残る） */
+.cl-undo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 10px;padding:8px 12px;border:1px solid #b9cdea;border-radius:10px;background:#eef4fd;color:#223348;font-size:13px;font-weight:600}
+.cl-undo .cl-b{font-weight:800}

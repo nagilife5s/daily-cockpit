@@ -343,6 +343,33 @@ function carryDests(from) {
   if (work !== next) { var i = dayOffInfo(next); why = i.closed ? '閉庁日' : i.holiday ? '祝日' : '土日'; }
   return { next: next, work: work, term: term, why: why };
 }
+/* 「全部送る」を元に戻す。送った後に自分で別の日へ動かしたタスクは、そのままにする */
+function closeUndoRun() {
+  var u = state.closeUndo; if (!u) return;
+  state.closeUndo = null;
+  var back = [];
+  u.snaps.forEach(function (x) {
+    var t = liveTask(x.t), sn = x.snap;
+    if (!t || t.date !== u.dest || t.status === 'Done') return;
+    t.date = sn.date; t.dateEnd = sn.dateEnd; t.period = sn.period; t.time = sn.time || null; syncWeekTask(t);
+    back.push(t);
+  });
+  if (back.length) Store.updateTasks(back.map(function (t) { return { id: t.id, patch: { date: taskDateValue(t) } }; }));
+  rerenderTasks();
+  showToast(back.length ? back.length + '件を元の日に戻しました' : '戻すタスクはありませんでした');
+}
+function closeUndoBar(date) {
+  var u = state.closeUndo; if (!u || u.date !== date) return null;
+  var n = u.snaps.filter(function (x) { var t = liveTask(x.t); return t && t.date === u.dest && t.status !== 'Done'; }).length;
+  if (!n) { state.closeUndo = null; return null; }
+  var bar = el('div', 'cl-undo');
+  bar.setAttribute('role', 'status');
+  bar.appendChild(el('span', null, 'さっき ' + n + '件を ' + mdw(u.dest) + ' へ送りました'));
+  var b = el('button', 'cl-b', '元に戻す'); b.type = 'button';
+  b.addEventListener('click', closeUndoRun);
+  bar.appendChild(b);
+  return bar;
+}
 function carryMovable(t) { return t.status !== 'Done' && t.assignee !== 'AI' && !!t.date; }
 function closeCarry(date, ts) {
   var from = date < todayStr() ? todayStr() : date;
@@ -416,12 +443,10 @@ function closeCarry(date, ts) {
       list.forEach(function (t) { shiftTaskDay(t, dest); syncWeekTask(t); });
       Store.updateTasks(list.map(function (t) { return { id: t.id, patch: { date: dest, keepTime: true } }; }));
       state.closeAsk = null;
+      /* 元に戻すは、消えるお知らせだけでなく Close の中にも残す（開き直すまで） */
+      state.closeUndo = { date: date, dest: dest, snaps: snaps };
       rerenderTasks();
-      showToast(list.length + '件を ' + mdw(dest) + ' へ送りました', function () {
-        snaps.forEach(function (x) { var t = x.t = liveTask(x.t), sn = x.snap; t.date = sn.date; t.dateEnd = sn.dateEnd; t.period = sn.period; t.time = sn.time || null; syncWeekTask(t); });
-        Store.updateTasks(snaps.map(function (x) { return { id: x.t.id, patch: { date: taskDateValue(x.t) } }; }));
-        rerenderTasks();
-      });
+      showToast(list.length + '件を ' + mdw(dest) + ' へ送りました', function () { closeUndoRun(); });
     });
     var no = el('button', 'cl-no', 'やめる'); no.type = 'button';
     no.addEventListener('click', function () { state.closeAsk = null; renderTodayTab(); });
@@ -457,6 +482,8 @@ function renderTodayClose(root, date, j, dd) {
   /* 2. 実績表。プロパティの文章ではなく DB_TASK から毎回組む＝開いた瞬間が最新 */
   var ts = tasksOf(date);
   var s2 = tdySec('タスクの実績', 'tick');
+  var ub = closeUndoBar(date);
+  if (ub) s2.appendChild(ub);
   if (!ts.length) {
     s2.appendChild(el('p', 'none', 'この日のタスクはありません'));
   } else {

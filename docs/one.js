@@ -43,8 +43,8 @@
       var c = classify(rec);
       if (!c.hidden && c.events.length) ev.push((rec.time ? rec.time + ' ' : '') + rec.name);
     });
-    var none = dd.loading ? '…' : '—';
-    var rows = [[date === realToday() ? '今日' : mdw(date), ev.length ? ev.join('・') : (dd.loading ? '…' : '行事・出張なし')], ['連絡', j.renraku || none]];
+    var none = dd.error ? '読めません' : dd.loading ? '…' : '—';
+    var rows = [[date === realToday() ? '今日' : mdw(date), ev.length ? ev.join('・') : (dd.error ? '読めません' : dd.loading ? '…' : '行事・出張なし')], ['連絡', j.renraku || none]];
     if (briefOpen) rows.push(['日直', j.nichoku || none], ['給食', j.kyushoku || none]);
     brief.textContent = '';
     rows.forEach(function (r) { var d = el('span', 'br'); d.appendChild(el('b', null, r[0])); d.appendChild(el('span', null, r[1])); brief.appendChild(d); });

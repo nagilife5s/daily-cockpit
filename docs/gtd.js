@@ -628,6 +628,6 @@
   window.gtdHeadline = function () { return ''; };
   /* 確認用（自動テストから使う） */
   window.GTD = { pid: pid, pname: pname, pcolor: pcolor, dayT: dayT, pick: function () { return S.sel; }, byId: byId, dragging: function (v) { drag = v; }, tip: tip, byHand: byHand, state: S, move: move, colOf: colOf, laneOf: laneOf, viewCol: viewCol, viewLane: viewLane, checkReqs: checkReqs, aiState: aiState, ai: AI, loadAi: loadAi, aiStale: aiStale,
-    asks: function () { return aiStale() ? [] : aiItems().filter(function (a) { return aiState(a) === 'ask'; }); },
-    showCol: function (c) { S.cur = c; if (onScreen()) render(); } };
+    asks: function () { return aiStale() ? [] : aiItems().filter(function (a) { return aiState(a) === 'ask' && (a.title || (a.tasks || []).length); }); },
+    showCol: function (c) { S.cur = c; S.view = 'ALL'; S.sel = null; S.filter = 'すべて'; if (onScreen()) render(); } };
 })();

@@ -251,7 +251,7 @@ function openCheck(sec) {
   if (typeof sec === 'string') { checks.open[sec] = true; checks.goto = sec; }
   state.mode = 'check'; loadChecks(true); window.scrollTo(0, 0); withTransition(refresh);
 }
-$('#ude-n').addEventListener('click', function (e) { var b = e.target.closest('button[data-sec]'); if (b) openCheck(b.dataset.sec); });
+if ($('#ude-n')) $('#ude-n').addEventListener('click', function (e) { var b = e.target.closest('button[data-sec]'); if (b) openCheck(b.dataset.sec); });
 $('#check-banner').addEventListener('click', openCheck);
 $('#ude-say').addEventListener('click', function () {
   if (udeAct === 'week') { var w = document.querySelector('#tabs button[data-mode="week"]'); if (w) w.click(); if (window.ONE) ONE.showBoard(); }

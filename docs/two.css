@@ -8,7 +8,7 @@
 /* ==================== 3種類の部品 ==================== */
 /* --- 切り替え（どれか1つを選ぶ）：うすい台の上に、選んだものだけ白い札 --- */
 .seg, #gtd-root .seg, .g-root .seg, #month-root .mview, .gtd-sub.seg, #today-seg.seg, .pj-view.seg{
-  gap:2px;padding:3px;border:0;border-radius:10px;background:rgba(34,51,72,.1);overflow:visible;font-size:12px}
+  gap:2px;padding:3px;border:0;border-radius:10px;background:rgba(216,224,234,.88);overflow:visible;font-size:12px}
 #gtd-root .seg, #month-root .mview, .pj-view.seg{display:inline-flex}
 .seg button, #gtd-root .seg button, .g-root .seg button, #month-root .mview button, .gtd-sub.seg button, #today-seg.seg button, .pj-view.seg button{
   display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:28px;height:auto;width:auto;min-width:0;padding:0 11px;border:0;border-radius:8px;background:transparent;
@@ -19,7 +19,7 @@
   background:#fff;color:#223348;font-weight:800;box-shadow:0 1px 3px rgba(34,51,72,.28)}
 body.touch .seg button, body.touch #gtd-root .seg button, body.touch .g-root .seg button, body.touch #month-root .mview button, body.touch .gtd-sub.seg button, body.touch #today-seg.seg button{min-height:38px;padding:0 14px;font-size:13px}
 /* せまい画面の「ボード｜時間」も同じ部品（全幅） */
-body.one-day .one-tabs{gap:2px;padding:3px;border-radius:10px;background:rgba(34,51,72,.1);margin:0 0 10px}
+body.one-day .one-tabs{gap:2px;padding:3px;border-radius:10px;background:rgba(216,224,234,.88);margin:0 0 10px}
 .one-tabs button{border:0;border-radius:8px;background:transparent;min-height:38px;padding:0 8px;font-weight:700;color:#52627a}
 .one-tabs button[aria-pressed="true"]{background:#fff;color:#223348;font-weight:800;border-color:transparent;box-shadow:0 1px 3px rgba(34,51,72,.28)}
 /* 絵だけだった切り替えに、いつも言葉を出す */
@@ -65,12 +65,15 @@ body.touch .sci-lh button.do, body.touch .today-head .dnav button, body.touch #m
 #month-root .mnav .mnote{margin-left:4px}
 .g-root .g-nav{gap:4px}
 #tab-today{position:relative}
-@media (min-width:701px){
+/* 幅が足りないとき（〜860px）は切り替えに重なるので、日付送りは下の段に置く */
+@media (min-width:861px){
   #today-root > .today-head{position:absolute;top:2px;right:0;margin:0}
+}
+@media (max-width:860px){
+  .today-head{margin:0 0 12px}
 }
 @media (max-width:700px){
   #month-root .mnav .mnote{display:none}
-  .today-head{margin:0 0 12px}
 }
 /* Science：学年の切り替えと、授業｜単元の切り替えは離す */
 #tab-science .task-head{display:flex;align-items:center;gap:12px}
@@ -191,3 +194,13 @@ body.touch #gtd-root .calpop .cf button{min-height:38px;padding:0 16px;font-size
 .ude.float.quiet .ude-n{width:auto;left:0}
 .ude.float.quiet .ude-n button{flex:none;width:26px;height:24px;font-size:0;gap:0}
 .ude.float.quiet .ude-n button b{font-size:11px;min-width:18px;height:18px}
+
+/* 小さい iPhone（〜400px）：はみ出さないように詰める（2026-12-24 別の目のレビュー） */
+@media (max-width:389px){
+  .gtd-sub.seg{max-width:100%}
+  .gtd-sub.seg button:not([aria-selected="true"]) .nm{display:none}
+}
+@media (max-width:400px){
+  body .ap-acts{gap:6px;flex-wrap:wrap}
+  body .ap-btn.ap-ib{padding:0 8px}
+}

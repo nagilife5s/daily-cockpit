@@ -609,6 +609,8 @@
       var ids = {};
       AP_SOURCES.forEach(function (s) { s.items().forEach(function (it) { ids[it.id] = 1; }); });
       Object.keys(later).forEach(function (id) { if (!ids[id]) { delete later[id]; saveLater(); } });
+      /* 済ませた印も、一覧から消えたら外す。あとで AI が同じ物をもう一度出したら、また見えるように */
+      Object.keys(handled).forEach(function (id) { if (!ids[id] && !waiting.some(function (j) { return j.id === id; })) delete handled[id]; });
     }
     var lesson = lessonNow();
     if (lesson !== false) reply = '';

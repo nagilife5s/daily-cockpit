@@ -293,7 +293,7 @@ function udeSay() {
     x = Math.max(4, Math.min(window.innerWidth - w - 4, x)); y = Math.max(4, Math.min(window.innerHeight - w - 4, y));
     u.style.left = x + 'px'; u.style.top = y + 'px';
     u.classList.toggle('to-l', x > window.innerWidth - 240);   /* 右はしでは、ふきだしを左へ伸ばす */
-    u.classList.toggle('to-b', y < 110);                        /* 上はしでは、ふきだしを下に出す */
+    u.classList.toggle('to-b', y < 110 + (nb && !nb.hidden ? 46 : 0));                        /* 上はしでは、ふきだしを下に出す */
   }
   function place() {
     if (mq.matches) { if (u.parentNode !== document.body) document.body.appendChild(u); u.classList.add('float'); }

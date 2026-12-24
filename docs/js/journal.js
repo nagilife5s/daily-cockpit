@@ -359,7 +359,8 @@ function sideDay() {
   });
   var lo = 480, hi = 1020;
   spans.forEach(function (x) { lo = Math.min(lo, Math.floor(x.st / 60) * 60); hi = Math.max(hi, Math.ceil(x.en / 60) * 60); });
-  placed.forEach(function (x) { lo = Math.min(lo, Math.floor(x.st / 60) * 60); hi = Math.max(hi, Math.ceil((x.st + 30) / 60) * 60); });
+  /* 朝早くや夜のタスクで帯を引きのばさない（授業がつぶれる）。帯の外の札は、端に寄せて出す */
+  placed.forEach(function (x) { x.at = Math.max(lo, Math.min(hi - 20, x.st)); });
   function pos(m) { return ((m - lo) / (hi - lo) * 100).toFixed(2) + '%'; }
   var tl = el('div', 'sd-tl');
   for (var h = lo; h <= hi; h += 60) {
@@ -376,27 +377,41 @@ function sideDay() {
     var bl = el('div', 'sd-b' + (now >= x.en ? ' past' : (now >= x.st ? ' now' : '')));
     if (x.r.id) { bl.dataset.lid = x.r.id; bl.rec = x.r; }
     bl.style.top = pos(x.st); bl.style.height = ((x.en - x.st) / (hi - lo) * 100).toFixed(2) + '%';
-    if (placed.some(function (y) { return y.st >= x.st && y.st < x.en; })) bl.classList.add('has-k');
+    if (placed.some(function (y) { return y.at >= x.st - 14 && y.at < x.en; })) bl.classList.add('has-k');
+    if (x.r.id) { bl.tabIndex = 0; bl.setAttribute('role', 'button'); bl.setAttribute('aria-label', x.r.time + '　' + x.r.name + '（押すと中身）'); }
     bl.appendChild(el('span', 'sd-n', x.r.name));
     bl.appendChild(el('span', 'sd-t', x.r.time + (x.r.endTime ? '〜' + x.r.endTime : '')));
     if (!x.r.id) bl.title = x.r.time + (x.r.endTime ? '〜' + x.r.endTime : '') + '　' + x.r.name;
     tl.appendChild(bl);
   });
   /* タスクの札。同じ時刻に重なるときは、下へずらして並べる。押すとタスクが開く */
-  var slot = {};
+  /* 時刻の近いもの（30分以内）は1つの山にして、下へずらして並べる。山に3件より多いときは「ほかn件」 */
+  var groups = [];
   placed.forEach(function (x) {
-    var n = slot[x.st] = (slot[x.st] || 0) + 1, t = x.t;
-    if (n > 3) return;
-    var k = el('button', 'sd-k' + (t.status === 'Done' ? ' done' : '') + (t.assignee === 'AI' ? ' ai' : ''));
-    k.type = 'button'; k.dataset.tid = t.id;
-    var over = spans.filter(function (y) { return x.st >= y.st && x.st < y.en; });
-    if (over.length) k.classList.add('half');     /* コマと重なる所は右半分、空いている所は帯いっぱい */
-    k.style.top = 'calc(' + pos(x.st) + ' + ' + ((n - 1) * 16 + 1) + 'px)';
-    var more = placed.filter(function (y) { return y.st === x.st; }).length;
-    k.appendChild(el('span', null, n === 3 && more > 3 ? 'ほか' + (more - 2) + '件' : t.name));
-    k.title = (t.time || (t.period + '校時')) + '　' + t.name + (t.status === 'Done' ? '（完了）' : '');
-    k.setAttribute('aria-label', 'タスク ' + k.title);
-    tl.appendChild(k);
+    var g = groups[groups.length - 1];
+    if (g && x.at - g.at < 30) g.list.push(x); else groups.push({ at: x.at, list: [x] });
+  });
+  groups.forEach(function (g) {
+    var half = spans.some(function (y) { return g.at >= y.st - 14 && g.at < y.en; });     /* コマと重なる所は右半分、空いている所は帯いっぱい */
+    g.list.forEach(function (x, i) {
+      if (i > 2) return;
+      var t = x.t, rest = i === 2 && g.list.length > 3;
+      var k = el('button', 'sd-k' + (half ? ' half' : '') + (rest ? ' more' : (t.status === 'Done' ? ' done' : '') + (t.assignee === 'AI' ? ' ai' : '')));
+      k.type = 'button';
+      k.style.top = 'calc(' + pos(g.at) + ' + ' + (i * 16 + 1) + 'px)';
+      if (rest) {            /* 残りは Day の一覧で見る */
+        var names = g.list.slice(2).map(function (y) { return y.t.name; });
+        k.dataset.more = '1';
+        k.appendChild(el('span', null, 'ほか' + names.length + '件'));
+        k.title = names.join('\n'); k.setAttribute('aria-label', 'ほかのタスク ' + names.length + '件を Day で見る');
+      } else {
+        k.dataset.tid = t.id;
+        k.appendChild(el('span', null, t.name));
+        k.title = (t.time || (t.period + '校時')) + '　' + t.name + (t.status === 'Done' ? '（完了）' : '');
+        k.setAttribute('aria-label', 'タスク ' + k.title);
+      }
+      tl.appendChild(k);
+    });
   });
   if (now >= lo && now <= hi) { var nl = el('div', 'sd-now'); nl.style.top = pos(now); tl.appendChild(nl); }
   box.appendChild(tl);

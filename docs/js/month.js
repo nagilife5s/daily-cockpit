@@ -254,7 +254,7 @@ var MONTH_FLAG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 14.5
 function monthTasks(today) {
   var out = { dl: {}, todo: {}, next: null, over: [] };
   (typeof DUMMY_TASKS === 'undefined' ? [] : DUMMY_TASKS || []).forEach(function (t) {
-    if (!t || t.status === 'Done') return;
+    if (!t || t.status === 'Done' || t.kind === '🗑ゴミ箱') return;
     if (t.deadline) {
       var d = String(t.deadline).slice(0, 10);
       (out.dl[d] = out.dl[d] || []).push(t);

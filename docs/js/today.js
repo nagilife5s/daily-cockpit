@@ -370,24 +370,36 @@ function closeUndoBar(date) {
   bar.appendChild(b);
   return bar;
 }
-function carryMovable(t) { return t.status !== 'Done' && t.assignee !== 'AI' && !!t.date; }
+function carryMovable(t) { return !!t && t.status !== 'Done' && t.assignee !== 'AI' && !!t.date && t.kind !== '🗑ゴミ箱'; }
 function closeCarry(date, ts) {
-  var from = date < todayStr() ? todayStr() : date;
+  /* 前の日の Close を見ているときは、今日を先頭の候補にする（今日が休みなら次の出勤日） */
+  var from = date < todayStr() ? addDays(todayStr(), -1) : date;
   var D = carryDests(from);
-  var rest = ts.filter(function (t) { return t.status !== 'Done'; });
+  var nextWord = D.next === todayStr() ? '今日' : (D.next === addDays(todayStr(), 1) ? '明日' : '次の日');
+  /* 画面の行が古い写しのこともあるので、今の本物のタスクで判断する。もうこの日に無いものは数えない */
+  var known = function (t) { return DUMMY_TASKS.some(function (x) { return x.id === t.id; }); };
+  var rest = ts.filter(known).map(liveTask).filter(function (t) { return t.status !== 'Done' && t.kind !== '🗑ゴミ箱' && onTodayList(t, date); });
   var mine = rest.filter(carryMovable);
-  var bulk = mine.filter(function (t) { return !t.dateEnd; });
+  var canBulk = function (t) { return carryMovable(t) && !t.dateEnd && t.date === date; };
+  var bulk = mine.filter(canBulk);
   var ai = rest.filter(function (t) { return t.assignee === 'AI'; }).length;
-  var span = mine.length - bulk.length;
-  var ask = state.closeAsk && state.closeAsk.date === date ? state.closeAsk : null;
+  var span = mine.filter(function (t) { return !!t.dateEnd; }).length;
+  var ask = state.closeAsk && state.closeAsk.date === date && state.closeAsk.dest > date && state.closeAsk.dest >= todayStr() ? state.closeAsk : null;
+  if (!ask) state.closeAsk = null;
   var dest = ask ? ask.dest : D.work;
-  function label(d) { return d === addDays(todayStr(), 1) ? '明日 ' + mdw(d) : mdw(d); }
+  function label(d) { return d === addDays(todayStr(), 1) ? '明日 ' + mdw(d) : (d === todayStr() ? '今日 ' + mdw(d) : mdw(d)); }
   function pickDate(btn, onPick) {
     var inp = el('input', 'cl-date'); inp.type = 'date'; inp.min = addDays(todayStr(), 0);
     inp.setAttribute('aria-label', '送り先の日');
     btn.parentNode.appendChild(inp);
-    inp.addEventListener('change', function () { var v = inp.value; if (inp.parentNode) inp.parentNode.removeChild(inp); if (v) onPick(v); });
-    inp.addEventListener('blur', function () { setTimeout(function () { if (inp.parentNode && !inp.value) inp.parentNode.removeChild(inp); }, 200); });
+    /* キーボードで年を打っている途中（0002年など）や、今日より前の日では動かさない */
+    inp.addEventListener('change', function () {
+      var v = inp.value;
+      if (!v || v < todayStr() || v > addDays(todayStr(), 730)) return;
+      if (inp.parentNode) inp.parentNode.removeChild(inp);
+      onPick(v);
+    });
+    inp.addEventListener('blur', function () { setTimeout(function () { if (inp.parentNode) inp.parentNode.removeChild(inp); }, 200); });
     try { if (inp.showPicker) inp.showPicker(); else inp.focus(); } catch (e) { inp.focus(); }
   }
   var out = { bar: null, row: function () { return null; } };
@@ -407,15 +419,15 @@ function closeCarry(date, ts) {
   }
   top.appendChild(el('span', 'cl-skip', (bulk.length ? '' : '自分で送れるタスクはありません。') + (notes.length ? notes.join('と、') + 'は「全部」では動かしません' : '完了したタスクは動かしません')));
   bar.appendChild(top);
-  if (D.why && bulk.length && !ask) bar.appendChild(el('p', 'cl-why', '明日（' + mdw(D.next) + '）は' + D.why + 'なので、次の出勤日の ' + mdw(D.work) + ' をおすすめにしています'));
+  if (D.why && bulk.length && !ask) bar.appendChild(el('p', 'cl-why', nextWord + '（' + mdw(D.next) + '）は' + D.why + 'なので、次の出勤日の ' + mdw(D.work) + ' をおすすめにしています'));
 
   if (ask && bulk.length) {            /* 押す前に、件数・名前・送り先を見せて確かめる */
     var box = el('div', 'cl-ask');
     box.setAttribute('role', 'group'); box.setAttribute('aria-label', '送る前の確認');
     box.appendChild(el('p', 'cl-q', bulk.length + '件の実施予定日を ' + mdw(dest) + ' に変えます。期限は変えません。'));
     var seg = el('div', 'cl-dest');
-    var opts = [[D.work, '次の出勤日', D.why ? '明日は' + D.why : 'おすすめ']];
-    if (D.next !== D.work) opts.push([D.next, '明日そのまま', D.why]);
+    var opts = [[D.work, D.work === todayStr() ? '今日' : '次の出勤日', D.why ? nextWord + 'は' + D.why : 'おすすめ']];
+    if (D.next !== D.work) opts.push([D.next, nextWord + 'そのまま', D.why]);
     if (D.term && D.term !== D.work) opts.push([D.term, '冬休み明け', '授業が始まる日']);
     opts.forEach(function (o) {
       var b = el('button', 'cl-d'); b.type = 'button';
@@ -437,7 +449,7 @@ function closeCarry(date, ts) {
     var row = el('div', 'cl-go');
     var go = el('button', 'cl-send', bulk.length + '件を ' + mdw(dest) + ' へ送る'); go.type = 'button';
     go.addEventListener('click', function () {
-      var list = bulk.map(liveTask).filter(carryMovable);
+      var list = bulk.filter(known).map(liveTask).filter(function (t) { return canBulk(t) && t.date !== dest; });
       if (!list.length) { state.closeAsk = null; renderTodayTab(); return; }
       var snaps = list.map(function (t) { return { t: t, snap: taskSnap(t) }; });
       list.forEach(function (t) { shiftTaskDay(t, dest); syncWeekTask(t); });
@@ -459,11 +471,12 @@ function closeCarry(date, ts) {
     if (t.status === 'Done') return null;
     var a = el('div', 'cl-acts');
     if (t.assignee === 'AI') { a.appendChild(el('span', 'cl-ai', 'AIが担当（動かしません）')); return a; }
-    var b1 = el('button', 'cl-b', (D.work === addDays(todayStr(), 1) ? '明日へ' : md(D.work) + ' へ')); b1.type = 'button';
-    b1.title = mdw(D.work) + ' に送る' + (D.why ? '（明日は' + D.why + '）' : '');
+    if (t.kind === '🗑ゴミ箱') return null;
+    var b1 = el('button', 'cl-b', (D.work === addDays(todayStr(), 1) ? '明日へ' : (D.work === todayStr() ? '今日へ' : md(D.work) + ' へ'))); b1.type = 'button';
+    b1.title = mdw(D.work) + ' に送る' + (D.why ? '（' + nextWord + 'は' + D.why + '）' : '');
     b1.addEventListener('click', function () { setTaskDate(t, D.work); });
     var b2 = el('button', 'cl-b pick', '日を選ぶ'); b2.type = 'button';
-    b2.addEventListener('click', function () { pickDate(b2, function (v) { setTaskDate(liveTask(t), v); }); });
+    b2.addEventListener('click', function () { pickDate(b2, function (v) { var cur = liveTask(t); if (cur && v !== cur.date) setTaskDate(cur, v); }); });
     a.appendChild(b1); a.appendChild(b2);
     return a;
   };

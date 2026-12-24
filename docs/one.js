@@ -360,19 +360,30 @@
   });
 
   /* 授業のふきだし：画面をおおう長い文をやめて、コマの横に小さく出す */
-  var pop = null, popOn = null;
-  function hidePop() { if (pop) pop.remove(); pop = popOn = null; }
+  var pop = null, popOn = null, popBy = '';
+  function hidePop() { if (pop) pop.remove(); pop = popOn = null; popBy = ''; }
   /* 左の帯：タスクの札を押すとタスクが開く。コマを押すと（指でも）中身のふきだしが出る（2026-12-24 直し3回目） */
   document.addEventListener('click', function (e) {
     var k = e.target.closest('#side-day .sd-k');
-    if (k) { hidePop(); if (typeof openTaskEditor === 'function') openTaskEditor(k.dataset.tid); return; }
+    if (k) {
+      hidePop();
+      if (k.dataset.more) { var tb = document.querySelector('#tabs [data-mode="today"]'); if (tb) tb.click(); return; }
+      if (typeof openTaskEditor === 'function') openTaskEditor(k.dataset.tid);
+      return;
+    }
     var b = e.target.closest('#side-day .sd-b[data-lid]');
-    if (b) { if (popOn === b) hidePop(); else showPop(b); }
+    /* 乗せて出ていたものは、押すと「出したまま」にする。押して出したものをもう一度押すと閉じる */
+    if (b) { if (popOn === b && popBy === 'click') hidePop(); else { if (popOn !== b) showPop(b); popBy = 'click'; } }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var b = e.target.closest && e.target.closest('#side-day .sd-b[data-lid]');
+    if (b && e.target === b) { e.preventDefault(); b.click(); }
   });
   document.addEventListener('mouseover', function (e) {
     var card = e.target.closest('#grid .lesson[data-lid], #grid-school .lesson[data-lid], #side-day .sd-b[data-lid]');
     if (card === popOn) return;
-    if (popOn && popOn.classList.contains('sd-b') && document.body.classList.contains('touch')) return;   /* 指で開いたものは、ほかを押すまで残す */
+    if (popOn && popOn.classList.contains('sd-b') && (popBy === 'click' || document.body.classList.contains('touch'))) { if (card && card !== popOn) { hidePop(); showPop(card); } return; }   /* 押して開いたものは、ほかへ移るまで残す */
     hidePop();
     if (!card || d) return;
     showPop(card);

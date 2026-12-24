@@ -254,21 +254,26 @@ function sciSuggest(lesson) {
 function sciLessonStart(l) {
   if (l.time) return hmToMin(l.time);
   var m = /(\d)校時/.exec((l.periodLabels || [])[0] || '');
-  return m && PERIOD_MIN[+m[1] - 1] != null ? PERIOD_MIN[+m[1] - 1] : 0;
+  return m && PERIOD_MIN[+m[1] - 1] != null ? PERIOD_MIN[+m[1] - 1] : null;
 }
 function sciNowLesson() {
   if (!state.sciLessons) return null;
   var td = realToday(), d = new Date(), nm = d.getHours() * 60 + d.getMinutes();
-  var c = state.sciLessons.filter(function (l) { return l.date > td || (l.date === td && sciLessonStart(l) + 50 >= nm); }).sort(sciLessonSort)[0];
+  /* 時刻は「9:35」「10:35」のように桁がそろわないので、文字ではなく分で比べる。時刻の分からない授業は、その日の終わりまで候補に残す */
+  var c = state.sciLessons.filter(function (l) { var s = sciLessonStart(l); return l.date > td || (l.date === td && (s == null || s + 50 >= nm)); })
+    .sort(function (a, b) { if (a.date !== b.date) return a.date < b.date ? -1 : 1; var x = sciLessonStart(a), y = sciLessonStart(b); return (x == null ? 1440 : x) - (y == null ? 1440 : y); })[0];
   if (!c) return null;
   var st = sciLessonStart(c);
-  return { l: c, now: c.date === td && st <= nm, today: c.date === td };
+  return { l: c, now: c.date === td && st != null && st <= nm, today: c.date === td };
 }
 function sciPickNow() {
   var n = sciNowLesson();
   var key = n ? n.l.id : 'none';
   if (state.sciNowKey === 'focus') { state.sciNowKey = key; return; }
   if (state.sciNowKey === key) return;
+  /* 開いている間に授業の時間が過ぎても、選んでいる所は動かさない。次に Science を開いたときに切り替える */
+  if (state.sciNowKey !== undefined && !state.sciEnter) return;
+  state.sciEnter = false;
   state.sciNowKey = key;
   if (!n) return;
   var l = n.l;
@@ -309,7 +314,7 @@ function sciLessonRow(l) {
   var today = state.science.today;
   var sel = state.sciSel === l.id;
   var row = el('div', 'sci-lrow' + (sel ? ' sel' : '') + (l.date < today ? ' past' : ''));
-  var nw = sciNowLesson();
+  var nw = sciLessonRow.now;
   if (nw && nw.l.id === l.id) { row.classList.add('is-now'); row.dataset.now = nw.now ? '今の授業' : (nw.today ? '今日の次の授業' : '次の授業'); }
   var head = el('button', 'sci-lhead');
   head.type = 'button';
@@ -487,6 +492,7 @@ function renderScienceTab() {
   }
 
   if (state.sciLessons && state.science) sciPickNow();
+  sciLessonRow.now = sciNowLesson();     /* 行ごとに数え直さない */
 
   /* 学年切替（＋狭い画面では 授業／単元 の切替） */
   var head = el('div', 'task-head');
@@ -555,3 +561,8 @@ function renderScienceTab() {
   });
 }
 
+
+/* Science のタブを押して入ったときだけ、今か次の授業へ合わせ直す */
+document.addEventListener('click', function (e) {
+  if (e.target.closest && e.target.closest('#tabs [data-mode="science"]') && state.mode !== 'science') state.sciEnter = true;
+}, true);

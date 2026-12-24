@@ -14,11 +14,11 @@
 #month-root .mnx.over{border-color:#b3243c;background:#b3243c;color:#fff;font-weight:800}
 #month-root .mnx.over svg{color:#fff}
 #month-root .mnx.none{cursor:default;color:#8693a3;border-style:dashed}
-body.touch #month-root .mnx{height:38px}
+body.touch #month-root .mnx{height:40px}
 
 /* ---- 8 Month：マスの下の締切の旗と、やる日の件数 ---- */
 #month-root .mc-tk{display:flex;flex-direction:column;gap:2px;margin-top:3px;padding-top:3px;border-top:1px dashed #d5dde8}
-#month-root .mc-dl{display:flex;align-items:flex-start;gap:3px;font-size:10.5px;line-height:1.35;font-weight:800;color:#b3243c;min-width:0;overflow-wrap:anywhere}
+#month-root .mc-dl{display:flex;align-items:flex-start;gap:3px;font-size:10.5px;line-height:1.35;font-weight:800;color:#b3243c;min-width:0;overflow-wrap:anywhere;max-height:2.7em;overflow:hidden}
 #month-root .mc-dl svg{width:10px;height:10px;flex:none;margin-top:2px}
 #month-root .mc-dl.over{color:#fff;background:#b3243c;border-radius:4px;padding:1px 4px}
 #month-root .mc-dl.more{padding-left:13px;font-weight:700}
@@ -112,3 +112,7 @@ body.touch .cl-d{min-height:44px}
 /* Close：全部送った後の「元に戻す」（開き直すまで残る） */
 .cl-undo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 10px;padding:8px 12px;border:1px solid #b9cdea;border-radius:10px;background:#eef4fd;color:#223348;font-size:13px;font-weight:600}
 .cl-undo .cl-b{font-weight:800}
+
+/* 左の帯：「ほかn件」の札と、授業の枠にキーボードで来たとき */
+.side-day .sd-k.more{border-left-color:#9aa8ba;border-style:dashed;color:#52627a;justify-content:center}
+.side-day .sd-b[data-lid]:focus-visible{outline:2px solid #2f6fa8;outline-offset:1px}

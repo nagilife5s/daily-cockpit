@@ -126,7 +126,7 @@ var rerenderSoonPending = false, rerenderSoonAfter = [];
 function rerenderTasks() {
   rerenderSoonPending = false;                /* 予約済みの描き直しはこれで済む */
   var mode = $('#shell').dataset.mode;
-  if (mode === 'today') renderTodayTab();     /* Setup の中のタスク管理（2026-09-29） */
+  if (mode === 'today') { renderTodayTab(); if (typeof sideDay === 'function') sideDay(); }     /* Setup の中のタスク管理（2026-09-29）。左の帯の札も合わせる */
   else refresh();
   var after = rerenderSoonAfter; rerenderSoonAfter = [];
   after.forEach(function (fn) { fn(); });
@@ -423,6 +423,7 @@ setInterval(function () {
   if (state.mode === 'often' || state.mode === 'science' || state.mode === 'gtd' || state.loading) return;   /* GTD: 開いたカードの入力を消さない */
   /* 入力途中のタスク名を描き直しで消さない（2026-09-15） */
   if ($all('.quickadd input').some(function (i) { return i.value || i === document.activeElement; })) return;
+  if (document.querySelector('.cl-date, .cl-ask')) return;      /* Close で送り先を選んでいる途中 */
   var running = DUMMY_TASKS.some(function (t) { return t.status === 'In Progress'; });
   if (state.mode === 'week' || running) rerenderTasks();
 }, 60000);

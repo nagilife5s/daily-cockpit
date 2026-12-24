@@ -281,7 +281,7 @@ $('#tabs').addEventListener('click', function (e) {
   if (state.mode === 'month') { state.months = {}; state.monthYm = null; state.monthSel = null; state.monthWeek = null; }   /* 〃（今月に戻す） */
   if (state.mode === 'check') loadChecks(true);   /* タブに入るたび取り直す（2026-11-11） */
   if (state.mode === 'often') { state.docsHome = null; state.docResults = null; state.docQuery = ''; state.docOpenId = null; state.docKinds = {}; state.docKindOpen = null; state.docBodies = {}; }  /* 〃 */
-  if (state.mode === 'science') { state.science = null; state.sciError = ''; state.sciDetail = {}; state.sciLessons = null; state.sciLessonsError = ''; state.sciSel = null; }  /* 〃 */
+  if (state.mode === 'science') { state.science = null; state.sciError = ''; state.sciDetail = {}; state.sciLessons = null; state.sciNowKey = undefined; state.sciLessonsError = ''; state.sciSel = null; }  /* 〃 */
   withTransition(refresh);
 });
 

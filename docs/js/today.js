@@ -370,6 +370,17 @@ function closeUndoBar(date) {
   bar.appendChild(b);
   return bar;
 }
+/* 送り先 d が期限より後になるか。なるときは、印に出す言葉を返す（ならなければ ''） */
+function carryLate(t, d) {
+  var dl = t && t.deadline ? String(t.deadline).slice(0, 10) : '';
+  if (!dl || !d || d <= dl) return '';
+  return '期限 ' + md(dl) + (dl < todayStr() ? ' を過ぎています' : ' を過ぎます');
+}
+/* 1件ずつ送ったとき：期限を過ぎる日なら、出ているお知らせに書き足す */
+function carryLateToast(t, d) {
+  var w = carryLate(t, d), sp = document.querySelector('.toast span');
+  if (w && sp) { var b = el('b', 'late', '　' + w); b.style.color = '#ffb3bf'; sp.appendChild(b); }
+}
 function carryMovable(t) { return !!t && t.status !== 'Done' && t.assignee !== 'AI' && !!t.date && t.kind !== '🗑ゴミ箱'; }
 function closeCarry(date, ts) {
   /* 前の日の Close を見ているときは、今日を先頭の候補にする（今日が休みなら次の出勤日） */
@@ -425,6 +436,8 @@ function closeCarry(date, ts) {
     var box = el('div', 'cl-ask');
     box.setAttribute('role', 'group'); box.setAttribute('aria-label', '送る前の確認');
     box.appendChild(el('p', 'cl-q', bulk.length + '件の実施予定日を ' + mdw(dest) + ' に変えます。期限は変えません。'));
+    var lateN = bulk.filter(function (t) { return carryLate(t, dest); }).length;
+    if (lateN) box.appendChild(el('p', 'cl-late', 'うち ' + lateN + '件は、' + mdw(dest) + ' だと期限を過ぎます（下の赤い印）'));
     var seg = el('div', 'cl-dest');
     var opts = [[D.work, D.work === todayStr() ? '今日' : '次の出勤日', D.why ? nextWord + 'は' + D.why : 'おすすめ']];
     if (D.next !== D.work) opts.push([D.next, nextWord + 'そのまま', D.why]);
@@ -444,7 +457,12 @@ function closeCarry(date, ts) {
     seg.appendChild(other);
     box.appendChild(seg);
     var ul = el('ul', 'cl-list');
-    bulk.forEach(function (t) { var li = el('li', null, t.name); if (t.time || t.period) li.appendChild(el('span', 'st', '時刻はそのまま')); ul.appendChild(li); });
+    bulk.forEach(function (t) {
+      var li = el('li', null, t.name), lw = carryLate(t, dest);
+      if (lw) { li.classList.add('is-late'); li.appendChild(el('span', 'late', lw)); }
+      if (t.time || t.period) li.appendChild(el('span', 'st', '時刻はそのまま'));
+      ul.appendChild(li);
+    });
     box.appendChild(ul);
     var row = el('div', 'cl-go');
     var go = el('button', 'cl-send', bulk.length + '件を ' + mdw(dest) + ' へ送る'); go.type = 'button';
@@ -474,9 +492,9 @@ function closeCarry(date, ts) {
     if (t.kind === '🗑ゴミ箱') return null;
     var b1 = el('button', 'cl-b', (D.work === addDays(todayStr(), 1) ? '明日へ' : (D.work === todayStr() ? '今日へ' : md(D.work) + ' へ'))); b1.type = 'button';
     b1.title = mdw(D.work) + ' に送る' + (D.why ? '（' + nextWord + 'は' + D.why + '）' : '');
-    b1.addEventListener('click', function () { setTaskDate(t, D.work); });
+    b1.addEventListener('click', function () { setTaskDate(t, D.work); carryLateToast(liveTask(t), D.work); });
     var b2 = el('button', 'cl-b pick', '日を選ぶ'); b2.type = 'button';
-    b2.addEventListener('click', function () { pickDate(b2, function (v) { var cur = liveTask(t); if (cur && v !== cur.date) setTaskDate(cur, v); }); });
+    b2.addEventListener('click', function () { pickDate(b2, function (v) { var cur = liveTask(t); if (cur && v !== cur.date) { setTaskDate(cur, v); carryLateToast(cur, v); } }); });
     a.appendChild(b1); a.appendChild(b2);
     return a;
   };

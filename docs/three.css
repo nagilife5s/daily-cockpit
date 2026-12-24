@@ -23,7 +23,10 @@ body.touch #month-root .mnx{height:40px}
 #month-root .mc-dl.over{color:#fff;background:#b3243c;border-radius:4px;padding:1px 4px}
 #month-root .mc-dl.more{padding-left:13px;font-weight:700}
 #month-root .mc-do{align-self:flex-start;font-size:10px;font-weight:800;color:#3f5f86;background:#e4ecf6;border-radius:999px;padding:1px 7px;font-variant-numeric:tabular-nums}
-#month-root .mc-cell.out .mc-tk{opacity:.7}
+/* 月の外の日：マスごと薄くするのをやめ、中身だけ薄くする。締切の旗とやる日の件数は読める濃さのまま（月末に次の週の締切を見るため） */
+html:not([data-wd]) #month-root .mc-cell.out{opacity:1;background:color-mix(in srgb,var(--card) 42%,transparent)}
+html:not([data-wd]) #month-root .mc-cell.out > :not(.mc-tk){opacity:.38}
+#month-root .mc-cell.out .mc-tk{opacity:1}
 
 /* ---- 8 Month：選んだ日の板のタスク ---- */
 #month-root .mc-detail .mc-th{margin:10px 0 2px;font-size:11.5px;font-weight:800;color:#5b6b7d;letter-spacing:.04em}
@@ -116,3 +119,8 @@ body.touch .cl-d{min-height:44px}
 /* 左の帯：「ほかn件」の札と、授業の枠にキーボードで来たとき */
 .side-day .sd-k.more{border-left-color:#9aa8ba;border-style:dashed;color:#52627a;justify-content:center}
 .side-day .sd-b[data-lid]:focus-visible{outline:2px solid #2f6fa8;outline-offset:1px}
+
+/* Close：送り先が期限より後になるタスクの印 */
+.cl-ask .cl-late{margin:-2px 0 8px;font-size:12.5px;font-weight:800;color:#b3243c}
+.cl-list .late{margin-left:8px;font-size:11px;font-weight:800;color:#fff;background:#b3243c;border-radius:4px;padding:1px 6px;white-space:nowrap}
+.cl-list li.is-late{color:#8f1d31}

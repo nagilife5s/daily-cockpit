@@ -55,14 +55,15 @@ function renderTodayTab() {
 /* 日付と日送り。昨日の閉じ忘れをその場で片付けられるように前後に動かせる */
 function todayHead(date) {
   var head = el('div', 'today-head');
-  head.appendChild(el('span', 'today-date', mdw(date)));
   var nav = el('div', 'dnav');
-  [['-1', '‹'], ['today', '今日'], ['1', '›']].forEach(function (pair) {
+  [['-1', '‹'], ['1', '›'], ['today', '今日']].forEach(function (pair) {
     var b = el('button', null, pair[1]);
     b.dataset.d = pair[0];
+    if (pair[0] !== 'today') b.setAttribute('aria-label', pair[0] === '1' ? '次の日' : '前の日');
     if (pair[0] === 'today') b.disabled = (date === realToday());
     nav.appendChild(b);
   });
+  nav.insertBefore(el('span', 'today-date', mdw(date)), nav.children[1]);
   nav.addEventListener('click', function (e) {
     var b = e.target.closest('button[data-d]');
     if (!b || b.disabled) return;
@@ -455,15 +456,16 @@ function renderTodayList(root) {
   var onlyOpen = lsGetSafe('dc.tlOnlyOpen', '1') === '1';
 
   var head = el('div', 'today-head');
-  head.appendChild(el('span', 'today-date', ym.slice(0, 4) + '年' + (+ym.slice(5)) + '月'));
   var nav = el('div', 'dnav');
-  [['-1', '‹'], ['0', '今月'], ['1', '›']].forEach(function (pair) {
+  [['-1', '‹'], ['1', '›'], ['0', '今月']].forEach(function (pair) {
     var b = el('button', null, pair[1]);
     b.dataset.n = pair[0];
+    if (pair[0] !== '0') b.setAttribute('aria-label', pair[0] === '1' ? '次の月' : '前の月');
     if (pair[0] === '0') b.disabled = (ym === today.slice(0, 7));
     if (pair[0] === '1') b.disabled = (ym >= today.slice(0, 7));   /* 未来の月は日記ページがない */
     nav.appendChild(b);
   });
+  nav.insertBefore(el('span', 'today-date', ym.slice(0, 4) + '年' + (+ym.slice(5)) + '月'), nav.children[1]);
   nav.addEventListener('click', function (e) {
     var b = e.target.closest('button[data-n]');
     if (!b || b.disabled) return;

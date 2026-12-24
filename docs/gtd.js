@@ -237,7 +237,11 @@
   function moves(t) {
     var c0 = viewCol(t), auto = laneOf(t) === 'auto';
     var at = '<div class="atp"><span>時間に置く</span>' + [1, 2, 3, 4, 5, 6].map(function (p) { return '<button data-at="' + p + '" title="' + p + '校時 ' + PERIOD_START[p - 1] + '">' + p + '</button>'; }).join('') + '</div>';
-    return '<div class="menu">' + at + COLS.filter(function (c) { return c !== c0; }).map(function (c) { return '<button data-to="' + c + '">' + c + '</button>'; }).join('') +
+    var canReq = !auto && !asking(t) && !aiFor(t) && ['INBOX', 'TODAY', 'DOING'].indexOf(c0) >= 0;
+    /* 指の端末では、カードに出すのは ✓ ▶ ⋯ だけ。日付とお願いはここから（2026-12-24） */
+    var touch = '<div class="tmenu">' + (t.status === 'Done' ? '' : '<button type="button" data-cal="1">' + CALICON + '日付を変える</button>') +
+      (canReq ? '<button type="button" data-req="1"><img src="chara/udemaru.jpg" alt="">うでまるにお願い</button>' : '') + '</div>';
+    return '<div class="menu">' + touch + at + COLS.filter(function (c) { return c !== c0; }).map(function (c) { return '<button data-to="' + c + '">' + c + '</button>'; }).join('') +
       '<button data-golane="' + (auto ? 'focus' : 'auto') + '">' + (auto ? '↑ FOCUS' : '↓ AUTOPILOT') + '</button>' + (auto ? '<button data-repick="1">AIを選び直す</button>' : '') + '</div>';
   }
   /* FOCUS のカードの2つのスタート（2026-12-18）。▶＝自分で手を動かす、うでまるの顔＝うでまるに頼む */
@@ -490,6 +494,7 @@
     if (S.req && !main.querySelector('.reqcf')) S.req = null;
     if (S.pend && !main.querySelector('.anscf')) S.pend = null;
     if (S.cal && !R.querySelector('.calpop')) S.cal = null;
+    if (typeof checkNumbers === 'function') checkNumbers();   /* 返事を押したら、うでまるの所の数もすぐ合わせる */
     if (!window.matchMedia('(prefers-reduced-motion:reduce)').matches && main.animate) {
       [].forEach.call(R.querySelectorAll('.k'), function (e) {
         var a = before[e.dataset.id], b = e.getBoundingClientRect();
@@ -620,5 +625,7 @@
   window.renderGtdTab = render;
   window.gtdHeadline = function () { return ''; };
   /* 確認用（自動テストから使う） */
-  window.GTD = { pid: pid, pname: pname, pcolor: pcolor, dayT: dayT, pick: function () { return S.sel; }, byId: byId, dragging: function (v) { drag = v; }, tip: tip, byHand: byHand, state: S, move: move, colOf: colOf, laneOf: laneOf, viewCol: viewCol, viewLane: viewLane, checkReqs: checkReqs, aiState: aiState, ai: AI, loadAi: loadAi, aiStale: aiStale };
+  window.GTD = { pid: pid, pname: pname, pcolor: pcolor, dayT: dayT, pick: function () { return S.sel; }, byId: byId, dragging: function (v) { drag = v; }, tip: tip, byHand: byHand, state: S, move: move, colOf: colOf, laneOf: laneOf, viewCol: viewCol, viewLane: viewLane, checkReqs: checkReqs, aiState: aiState, ai: AI, loadAi: loadAi, aiStale: aiStale,
+    asks: function () { return aiStale() ? [] : aiItems().filter(function (a) { return aiState(a) === 'ask'; }); },
+    showCol: function (c) { S.cur = c; if (onScreen()) render(); } };
 })();

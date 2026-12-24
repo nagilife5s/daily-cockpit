@@ -3,7 +3,7 @@
    ① AIが登録・補足したタスク・予定（AI追加）② 呼び名確認DB ③ 提案DB
    件数 = ①＋②＋③（反映待ち＝入力済みでエージェント処理待ちは数えない）
    ========================================================================== */
-var checks = { data: null, loading: false, error: '', sub: 'task', open: { ai: true, yob: false, tei: false, pend: {} },
+var checks = { data: null, loading: false, error: '', open: { ask: true, look: true, later: false, pend: {} }, goto: '',
                hidden: {}, drafts: {} };
 function checkPendingYob(y) { return !!(y.answer && y.answer.trim()); }
 function checkPendingTei(t) { return !!(t.approved || t.rejected); }
@@ -20,15 +20,45 @@ function checkLists() {
     teiPend: tei.filter(checkPendingTei)
   };
 }
-function checkCount() {
-  if (!checks.data) return 0;
-  var L = checkLists();
-  return L.ai.length + L.yob.length + L.tei.length;
+/* 入口は1つ（2026-12-24）。うでまるの上の3つの数・GTD の印・確認のページの見出しは、同じ分け方で同じ数。
+   返事が要る＝AIの質問＋呼び名＋提案／目を通す＝AIが入れたタスク・予定／あとで＝そのうち「あとで」にした分 */
+function checkAsks() { return (window.GTD && GTD.asks) ? GTD.asks() : []; }
+function checkIsLater(id) { return !!(window.AP && AP.isLater(id)); }
+function checkParts() {
+  var L = checkLists(), asks = checkAsks();
+  var look = L.ai.filter(function (a) { return !checkIsLater(a.id); }), later = L.ai.filter(function (a) { return checkIsLater(a.id); });
+  return { L: L, asks: asks, lookList: look, laterList: later, ask: asks.length + L.yob.length + L.tei.length, look: look.length, later: later.length };
 }
-function syncCheckBadge() {
-  var n = checkCount();
+function checkCount() { var p = checkParts(); return p.ask + p.look + p.later; }
+var CHECK_SECS = [['ask', '返事', '返事が要る'], ['look', '目を通す', '目を通す'], ['later', 'あとで', 'あとで']];
+function checkNumbers() {
+  var p = checkParts(), n = p.ask + p.look + p.later;
   var b = $('#check-badge');
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
+  var gsn = $('#gtd-sub-n');
+  if (gsn) gsn.textContent = n ? n + '件' : '';
+  var box = $('#ude-n');
+  if (box) {
+    var was = box.hidden, sig = [p.ask, p.look, p.later].join();
+    box.hidden = !n;
+    if (box.dataset.sig !== sig) {
+      box.dataset.sig = sig;
+      box.textContent = '';
+      CHECK_SECS.forEach(function (s) {
+        var x = el('button', p[s[0]] ? null : 'zero', s[1]);
+        x.type = 'button'; x.dataset.sec = s[0];
+        x.appendChild(el('b', null, String(p[s[0]])));
+        x.title = s[2] + ' ' + p[s[0]] + '件（押すと開きます）';
+        x.setAttribute('aria-label', s[2] + ' ' + p[s[0]] + '件');
+        box.appendChild(x);
+      });
+    }
+    if (was !== box.hidden && window.udeFloat) udeFloat.put();
+  }
+  return n;
+}
+function syncCheckBadge() {
+  var n = checkNumbers();
   var ban = $('#check-banner');
   if (ban) ban.hidden = true;   /* うでまるのひとことに一本化（2026-12-18 本人の指摘） */
   udeSay();
@@ -162,29 +192,35 @@ function ckAiItem(a) {
   card.appendChild(row);
   return card;
 }
+/* 目を通す・あとで の中身。カードは、うでまるの吹き出しと同じ形（approve.js の AP.card）。タスクと予定は左の印で見分ける */
 function ckAiBody(box, list) {
-  var seg = el('div', 'ck-seg');
-  [['task', '✅ タスク'], ['nagi', '📅 予定']].forEach(function (s) {
-    var n = list.filter(function (a) { return a.db === s[0]; }).length;
-    var b = el('button', null, s[1] + ' ' + n);
-    b.type = 'button';
-    b.setAttribute('aria-pressed', String(checks.sub === s[0]));
-    b.addEventListener('click', function () { checks.sub = s[0]; renderCheckTab(); });
-    seg.appendChild(b);
-  });
-  box.appendChild(seg);
-  var shown = list.filter(function (a) { return a.db === checks.sub; });
-  if (!shown.length) { box.appendChild(el('div', 'ck-none', 'この区分はありません')); return; }
-  var all = ckBtn('まとめてOK（' + shown.length + '件）', 'pri wide', function () {
-    var label = checks.sub === 'task' ? 'タスク' : '予定';
-    if (!confirm(label + ' ' + shown.length + '件を OK にします（AI追加のチェックを外します）')) return;
-    var items = shown.map(function (a) { return { db: a.db, id: a.id }; });
+  if (list.length > 1) box.appendChild(ckBtn('まとめてOK（' + list.length + '件）', 'wide', function () {
+    if (!confirm(list.length + '件を OK にします（AI追加のチェックを外します）')) return;
+    var items = list.map(function (a) { return { db: a.db, id: a.id }; });
     items.forEach(function (it) { checks.hidden[it.id] = true; });
     syncCheckBadge(); renderCheckTab();
-    checkWrite('checkAck', [items], function () { items.forEach(function (it) { delete checks.hidden[it.id]; }); renderCheckTab(); });
-  });
-  box.appendChild(all);
-  shown.forEach(function (a) { box.appendChild(ckAiItem(a)); });
+    checkWrite('checkAck', [items], function () { items.forEach(function (it) { delete checks.hidden[it.id]; }); syncCheckBadge(); renderCheckTab(); });
+  }));
+  list.forEach(function (a) { box.appendChild(window.AP ? AP.card(a) : ckAiItem(a)); });
+}
+/* AI の質問。返事はボードのカードでする（選択肢はそこに出ている） */
+function ckAskItem(a) {
+  var card = el('div', 'ck-card');
+  var top = el('div', 'ck-top');
+  top.appendChild(el('span', 'ck-lab kind', a.bot || 'AI'));
+  top.appendChild(el('span', 'ck-name', a.title || 'タスクのない仕事'));
+  card.appendChild(top);
+  var qs = a.qs && a.qs.length ? a.qs.map(function (x) { return x.q; }) : (a.q ? [a.q] : []);
+  qs.forEach(function (q) { card.appendChild(el('div', 'ck-ctx', q)); });
+  var row = el('div', 'ck-acts');
+  row.appendChild(ckBtn('ボードで返事する', 'pri', function () {
+    var w = document.querySelector('#tabs button[data-mode="week"]');
+    if (w) w.click();
+    if (window.ONE) ONE.showBoard();
+    GTD.showCol('REVIEW');
+  }));
+  card.appendChild(row);
+  return card;
 }
 
 /* ---- ② 呼び名 ---- */
@@ -285,11 +321,10 @@ function renderCheckTab() {
   if (!root) return;
   root.textContent = '';
   var head = el('div', 'ck-head');
-  head.appendChild(el('h2', 'ck-h', 'AIからの確認'));
-  var n = checkCount();
+  head.appendChild(el('h2', 'ck-h', '確認'));
+  var P = checkParts(), L = P.L, n = P.ask + P.look + P.later;
   head.appendChild(el('span', 'ck-total' + (n ? '' : ' zero'), checks.data ? String(n) : '…'));
-  var re = ckBtn('↻', 'ghost', function () { loadChecks(true); renderCheckTab(); });
-  re.title = '読み直す';
+  var re = ckBtn('↻ 読み直す', 'ghost', function () { loadChecks(true); renderCheckTab(); });
   head.appendChild(re);
   root.appendChild(head);
   if (!checks.data) {
@@ -305,16 +340,32 @@ function renderCheckTab() {
     }
     return;
   }
-  var L = checkLists();
-  if (!n && !L.yobPend.length && !L.teiPend.length) root.appendChild(el('div', 'ck-done', '確認することはありません 🎉'));
-  root.appendChild(checkSection('ai', '🤖', 'AIが登録・補足したタスク・予定', L.ai.length, function (b) { ckAiBody(b, L.ai); }));
-  root.appendChild(checkSection('yob', '🏷', '呼び名の確認', L.yob.length, function (b) {
-    L.yob.forEach(function (y) { b.appendChild(ckYobItem(y, false)); });
-    ckPending(b, 'yob', L.yobPend, ckYobItem);
-  }, L.yobPend.length ? '反映待ち ' + L.yobPend.length : null, L.yob.length + L.yobPend.length));
-  root.appendChild(checkSection('tei', '💡', '提案', L.tei.length, function (b) {
-    L.tei.forEach(function (t) { b.appendChild(ckTeiItem(t, false)); });
-    ckPending(b, 'tei', L.teiPend, ckTeiItem);
-  }, L.teiPend.length ? '反映待ち ' + L.teiPend.length : null, L.tei.length + L.teiPend.length));
+  var pend = L.yobPend.length + L.teiPend.length;
+  if (!n && !pend) root.appendChild(el('div', 'ck-done', '確認することはありません 🎉'));
+  function sub(box, title, count) { var h = el('div', 'ck-sub', title); h.appendChild(el('b', null, String(count))); box.appendChild(h); }
+  var secs = {};
+  secs.ask = checkSection('ask', '💬', '返事が要る', P.ask, function (b) {
+    b.appendChild(el('div', 'ck-desc', 'AIが返事を待っています。'));
+    if (P.asks.length) { sub(b, 'AIからの質問', P.asks.length); P.asks.forEach(function (a) { b.appendChild(ckAskItem(a)); }); }
+    if (L.yob.length || L.yobPend.length) {
+      sub(b, '呼び名の確認', L.yob.length);
+      L.yob.forEach(function (y) { b.appendChild(ckYobItem(y, false)); });
+      ckPending(b, 'yob', L.yobPend, ckYobItem);
+    }
+    if (L.tei.length || L.teiPend.length) {
+      sub(b, '提案', L.tei.length);
+      L.tei.forEach(function (t) { b.appendChild(ckTeiItem(t, false)); });
+      ckPending(b, 'tei', L.teiPend, ckTeiItem);
+    }
+  }, pend ? '反映待ち ' + pend : null, P.ask + pend);
+  secs.look = checkSection('look', '👀', '目を通す', P.look, function (b) {
+    b.appendChild(el('div', 'ck-desc', 'AIが入れたタスクと予定です。よければ OK を押します。'));
+    ckAiBody(b, P.lookList);
+  });
+  secs.later = checkSection('later', '🕓', 'あとで', P.later, function (b) {
+    b.appendChild(el('div', 'ck-desc', '「あとで」にした分です。'));
+    ckAiBody(b, P.laterList);
+  });
+  CHECK_SECS.forEach(function (s) { root.appendChild(secs[s[0]]); });
+  if (checks.goto && secs[checks.goto]) { var go = secs[checks.goto]; checks.goto = ''; requestAnimationFrame(function () { go.scrollIntoView({ block: 'start' }); }); }
 }
-

@@ -60,8 +60,11 @@ function renderMonthTab() {
     state.monthYm = today.slice(0, 7); state.monthWeek = mondayOfStrict(today); state.monthSel = null;
     withTransition(renderMonthTab);
   });
-  nav.appendChild(view); nav.appendChild(prev); nav.appendChild(label); nav.appendChild(next); nav.appendChild(thisM);
+  var dn = el('span', 'mdn');
+  dn.appendChild(prev); dn.appendChild(label); dn.appendChild(next); dn.appendChild(thisM);
+  nav.appendChild(view);
   nav.appendChild(el('span', 'mnote', '日付を押すと詳しく見る・予定を足す'));
+  nav.appendChild(dn);
   root.appendChild(nav);
   root.appendChild(buildKindFilterRow());   /* 区分フィルタ（2026-09-29 から月タブ専用） */
 

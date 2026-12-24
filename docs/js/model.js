@@ -253,6 +253,7 @@ var SCHOOL_LEGEND_DEFS = [
 ];
 function buildSchoolLegend() {
   var wrap = el('div', 'sch-legend');
+  wrap.appendChild(el('b', 'sch-legend-h', '進路の色'));
   SCHOOL_LEGEND_DEFS.forEach(function (s) {
     var item = el('span', 'sch-legend-item');
     var dot = el('i', 'sch-legend-dot');

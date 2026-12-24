@@ -194,20 +194,20 @@ var Gantt = (function () {
   var kindSeg = function () {
     return h('div', { class: 'seg g-kinds', role: 'group', 'aria-label': '種類' }, [['all', 'すべて', I.all], ['仕事', '仕事', I.work], ['プライベート', '家', I.home]].map(function (x) {
       var on = M.kf === x[0];
-      return h('button', { 'aria-pressed': String(on), 'aria-label': x[1], title: x[1], 'data-name': x[1], onclick: function () { lsSetSafe('dc.pjKind', x[0]); redraw(); } }, [svg(x[2]), on ? h('span', {}, x[1]) : null]);
+      return h('button', { 'aria-pressed': String(on), 'aria-label': x[1], title: x[1], 'data-name': x[1], onclick: function () { lsSetSafe('dc.pjKind', x[0]); redraw(); } }, [svg(x[2]), h('span', { class: 'lb' }, x[1])]);
     }));
   };
   var doneBtn = function () {
     var label = S.done ? '完了したタスクも表示中（押すと隠す）' : '完了したタスクは隠しています（押すと出す）';
     return h('button', { class: 'g-btn g-donebtn' + (S.done ? ' on' : ''), title: label, 'aria-label': label, 'data-name': S.done ? '完了も表示中' : '完了を表示', 'aria-pressed': String(S.done),
-      onclick: function () { S.done = !S.done; lsSetSafe('dc.ganttDone', S.done ? '1' : '0'); redraw(); } }, [svg(I.check), S.done ? h('span', {}, '完了') : null]);
+      onclick: function () { S.done = !S.done; lsSetSafe('dc.ganttDone', S.done ? '1' : '0'); redraw(); } }, [svg(I.check), h('span', { class: 'lb' }, '完了')]);
   };
   function flagChips() {
     var all = M.projects.filter(kindOk).map(info);
     return h('div', { class: 'g-flags' }, [['hot', I.flag, '要注意'], ['stuck', I.moon, '止まっている']].map(function (f) {
       var n = all.filter(function (i) { return group(i) === f[0]; }).length;
       return h('button', { class: 'g-flag ' + f[0] + (S.flag === f[0] ? ' on' : ''), title: f[2], 'data-name': f[2], 'aria-label': f[2] + ' ' + n + '件', 'aria-pressed': String(S.flag === f[0]),
-        onclick: function () { S.flag = S.flag === f[0] ? null : f[0]; if (S.flag) S.fold[S.flag] = false; if (isPhone() && S.flag) S.mtab = 'pj'; redraw(); } }, [svg(f[1]), h('b', {}, n)]);
+        onclick: function () { S.flag = S.flag === f[0] ? null : f[0]; if (S.flag) S.fold[S.flag] = false; if (isPhone() && S.flag) S.mtab = 'pj'; redraw(); } }, [svg(f[1]), h('span', { class: 'lb' }, f[2]), h('b', {}, n)]);
     }));
   }
   var undatedCount = function () { return M.projects.filter(kindOk).reduce(function (s, p) { return s + info(p).undated.length; }, 0); };
@@ -216,12 +216,12 @@ var Gantt = (function () {
     var ranges = [[2, '2週'], [4, '4週']]; if (innerWidth >= 1000) ranges.push([8, '8週']);
     var nUn = undatedCount();
     return h('div', { class: 'g-bar' }, [kindSeg(), flagChips(), doneBtn(),
-      h('button', { class: 'g-btn g-traybtn' + (S.tray ? ' on' : ''), title: '日付がまだのタスク', 'data-name': '日付がまだ', 'aria-label': '日付がまだ ' + nUn + '件', 'aria-pressed': String(S.tray), onclick: function () { S.tray = !S.tray; redraw(); } }, [svg(I.tray), h('b', {}, nUn)]),
+      h('button', { class: 'g-btn g-traybtn' + (S.tray ? ' on' : ''), title: '日付がまだのタスク', 'data-name': '日付がまだ', 'aria-label': '日付がまだ ' + nUn + '件', 'aria-pressed': String(S.tray), onclick: function () { S.tray = !S.tray; redraw(); } }, [svg(I.tray), h('span', { class: 'lb' }, '日付がまだ'), h('b', {}, nUn)]),
       h('div', { class: 'g-range' }, [
         h('div', { class: 'g-nav' }, [
           h('button', { class: 'g-btn', 'aria-label': '前の週', onclick: function () { S.offset--; redraw(); } }, '‹'),
-          h('button', { class: 'g-btn', onclick: function () { S.offset = 0; redraw(); } }, '今日'),
-          h('button', { class: 'g-btn', 'aria-label': '次の週', onclick: function () { S.offset++; redraw(); } }, '›')
+          h('button', { class: 'g-btn', 'aria-label': '次の週', onclick: function () { S.offset++; redraw(); } }, '›'),
+          h('button', { class: 'g-btn g-now', onclick: function () { S.offset = 0; redraw(); } }, '今日')
         ]), seg(M.N / 7, ranges, function (v) { S.weeks = v; })])
     ]);
   }
@@ -593,7 +593,7 @@ var Gantt = (function () {
     return [
       weekStrip(),
       h('div', { class: 'g-mbar' }, [
-        h('div', { class: 'seg g-mtabs' }, [tab('day', '日'), tab('pj', 'プロジェクト'), tab('tray', String(undatedCount()), I.tray, '日付がまだ')]),
+        h('div', { class: 'seg g-mtabs' }, [tab('day', '日'), tab('pj', 'プロジェクト'), tab('tray', '日付がまだ ' + undatedCount(), null, '日付がまだ')]),
         h('button', { class: 'g-btn', onclick: function () { S.mopen = {}; goDay(M.today); } }, '今日')
       ]),
       h('div', { class: 'g-bar' }, [kindSeg(), flagChips(), doneBtn()]),

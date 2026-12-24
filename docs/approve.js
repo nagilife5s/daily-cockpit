@@ -17,16 +17,16 @@
   var RELOAD_MS = 5 * 60000;
   var handled = {};      /* この画面で OK・削除したもの（書き込みが届く前に読み直しても、もう出さない） */
   var waiting = [];      /* 「元に戻す」を待っている書き込み */
-  var open = null;       /* null | 'auto'（自分で出た） | 'list'（あとで一覧を開いた） */
+  var open = null;       /* null | 'auto'（自分で出た）。「あとで」の分は、確認のページの「あとで」で見る（2026-12-24） */
   var expanded = {};
   var lastSig = '';
-  var root = null, pill = null;
+  var root = null;
   var reply = '', replyTimer = null;   /* うでまるの返事（少しのあいだだけ） */
 
   function say(text) {
     reply = text;
     clearTimeout(replyTimer);
-    replyTimer = setTimeout(function () { reply = ''; render(true); }, 2400);
+    replyTimer = setTimeout(function () { reply = ''; renderPop(true); }, 2400);
   }
   /* 決まった文から選ぶ */
   function question(a) {
@@ -143,7 +143,7 @@
       var o = document.createElement('option'); o.value = p.id; o.textContent = p.name; sel.appendChild(o);
     });
     sel.value = pjValue(a);
-    sel.addEventListener('change', function () { pick(a.id).projectId = sel.value; sel.blur(); render(true); });
+    sel.addEventListener('change', function () { pick(a.id).projectId = sel.value; sel.blur(); redraw(); });
     var wrap = el('label', 'ap-pjwrap');
     wrap.appendChild(sel); wrap.appendChild(icon('ap-caret', 'caret'));
     return wrap;
@@ -194,11 +194,11 @@
   function choose(a, key, value) {
     pick(a.id)[setKey(key)] = value;
     picking = null;
-    render(true);
+    redraw();
   }
   function togglePicker(a, key) {
     picking = picking && picking.id === a.id && picking.key === key ? null : { id: a.id, key: key, ym: '' };
-    render(true);
+    redraw();
   }
   function chip(a, target, key) {
     var v = effective(a, target, key);
@@ -234,7 +234,7 @@
     quick('明日', addDays(today, 1));
     var cal = apBtn('カレンダー', picking.ym ? 'on' : '', function () {
       picking.ym = picking.ym ? '' : (now || today).slice(0, 7);
-      render(true);
+      redraw();
     });
     cal.setAttribute('aria-expanded', String(!!picking.ym));
     row.appendChild(cal);
@@ -248,7 +248,7 @@
     var box = el('div', 'ap-cal');
     var nav = el('div', 'ap-calnav');
     var move = function (label, n, name) {
-      var b = apBtn(label, '', function () { picking.ym = addMonthsYm(ym, n); render(true); });
+      var b = apBtn(label, '', function () { picking.ym = addMonthsYm(ym, n); redraw(); });
       b.setAttribute('aria-label', name);
       return b;
     };
@@ -347,7 +347,7 @@
     row.appendChild(el('span', 'ap-small', c.label));
     [['old', c.old, '前から'], ['new', c.neu, '新しい']].forEach(function (o) {
       var on = !custom && (pick(a.id)[c.key] || 'old') === o[0];
-      var b = apBtn('', 'ap-seg' + (on ? ' on' : ''), function () { pick(a.id)[c.key] = o[0]; delete pick(a.id)[setKey(c.key)]; picking = null; render(true); });
+      var b = apBtn('', 'ap-seg' + (on ? ' on' : ''), function () { pick(a.id)[c.key] = o[0]; delete pick(a.id)[setKey(c.key)]; picking = null; redraw(); });
       b.appendChild(el('b', null, o[1])); b.appendChild(el('span', null, o[2]));
       b.setAttribute('aria-pressed', String(on));
       row.appendChild(b);
@@ -405,7 +405,7 @@
     var top = el('div', 'ap-top');
     top.appendChild(icon('ap-mark', a.kubun === '補足' ? 'pen' : 'add', a.kubun));
     top.appendChild(el('b', null, a.name || '（名前なし）'));
-    var more = apBtn(open_ ? '▴' : '⋯', 'ap-more', function () { expanded[a.id] = !expanded[a.id]; render(true); });
+    var more = apBtn(open_ ? '▴' : '⋯', 'ap-more', function () { expanded[a.id] = !expanded[a.id]; redraw(); });
     more.setAttribute('aria-label', 'くわしく'); more.title = 'くわしく';
     more.setAttribute('aria-expanded', String(open_));
     top.appendChild(more);
@@ -456,11 +456,11 @@
     var row = el('div', 'ap-acts');
     var add = function (b) { if (b) row.appendChild(b); };
     var put = function () {
-      return !later[a.id] ? iconBtn('clock', 'あとで', 'later', function () { later[a.id] = 1; saveLater(); picking = null; say('あとでね'); render(); }) : null;
+      return !later[a.id] ? iconBtn('clock', 'あとで', 'later', function () { later[a.id] = 1; saveLater(); picking = null; say('あとでね'); redraw(); }, 'あとで') : null;
     };
-    var okBtn = function () { return iconBtn('check', 'OK', 'pri main', function () { ok(a); }); };
+    var okBtn = function () { return iconBtn('check', 'OK', 'pri main', function () { ok(a); }, 'OK'); };
     if (target) {
-      add(iconBtn('differ', '別のもの（まとめない）', 'side', function () { notSame[a.id] = 1; lsSetSafe(NOTSAME_KEY, JSON.stringify(notSame)); say('わかった、別だね'); render(true); }));
+      add(iconBtn('differ', '別のもの（まとめない）', 'side', function () { notSame[a.id] = 1; lsSetSafe(NOTSAME_KEY, JSON.stringify(notSame)); say('わかった、別だね'); redraw(); }, '別のもの'));
       add(put());
       var m = iconBtn('merge', '1つにまとめる', 'pri main', function () { merge(a, target); });
       m.appendChild(el('span', null, 'まとめる'));
@@ -470,11 +470,11 @@
       var pairs = ckUndoPairs(a);
       if (pairs.length) add(iconBtn('undo', '取り消す（足した行だけ）', 'side warn', function () {
         act(a, 'checkUndoSupplement', [a.db, a.id, [].concat.apply([], pairs.map(function (p) { return p.ids; }))], '補足を取り消しました', '元に戻しといたよ');
-      }));
+      }, '取り消す'));
       add(put());
       add(okBtn());
     } else {
-      add(iconBtn('trash', '削除', 'side warn', function () { act(a, 'checkTrash', [a.db, a.id], '「' + a.name + '」を削除しました', '消しといたよ'); }));
+      add(iconBtn('trash', '削除', 'side warn', function () { act(a, 'checkTrash', [a.db, a.id], '「' + a.name + '」を削除しました', '消しといたよ'); }, '削除'));
       add(put());
       add(okBtn());
     }
@@ -487,10 +487,11 @@
     b.addEventListener('click', fn);
     return b;
   }
-  /* アイコンだけのボタン。名前は読み上げと、マウスを乗せたときの説明に残す */
-  function iconBtn(name, label, cls, fn) {
+  /* 絵と短い言葉のボタン（2026-12-24 言葉を添えた。絵だけだと指では意味が分からない） */
+  function iconBtn(name, label, cls, fn, word) {
     var b = apBtn('', 'ap-ib ' + cls, fn);
     b.appendChild(icon('ap-bi', name));
+    if (word) b.appendChild(el('span', 'ap-bw', word));
     b.setAttribute('aria-label', label); b.title = label;
     return b;
   }
@@ -545,15 +546,17 @@
     tail.style.left = Math.max(left + 14, Math.min(left + w - 28, r.left + r.width / 2 - 7)) + 'px';
     tail.style.top = (up ? r.top - 22 : r.bottom + 7) + 'px';
   }
-  function render(force) {
+  /* カードの中を押したとき。吹き出しと、確認のページ（同じカードを出している）の両方を描き直す */
+  function redraw() {
+    renderPop(true);
+    checkNumbers();
+    if (state.mode === 'check') renderCheckTab();
+  }
+  function renderPop(force) {
     var list = all();
     var fresh = list.filter(function (x) { return !later[x.it.id]; });
-    var put = list.filter(function (x) { return later[x.it.id]; });
-    var show = open === 'list' ? put : (open === 'auto' ? fresh.slice(0, 1) : []);
+    var show = open === 'auto' ? fresh.slice(0, 1) : [];
     if (open && !show.length) { open = null; }
-
-    pill.hidden = !put.length;
-    pill.textContent = '🕓 あとで ' + put.length + '件 ›';
 
     var talking = !open && !!reply;   /* カードが無いときは、返事だけの吹き出し */
     var sig = open ? JSON.stringify([open, reply, fresh.length, show.map(function (x) {
@@ -576,13 +579,12 @@
       pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'うでまるからの確認');
       var words = el('div', 'ap-words');
       if (reply) words.appendChild(el('div', 'ap-reply', reply));
-      words.appendChild(el('div', 'ap-line', open === 'list' ? 'あとでにしてた分だよ'
-        : show[0].src.line(show[0].it)));
-      var n = open === 'list' ? put.length : fresh.length;
+      words.appendChild(el('div', 'ap-line', show[0].src.line(show[0].it)));
+      var n = fresh.length;
       head.appendChild(words);
       var side = el('div', 'ap-side');
       if (n > 1) side.appendChild(el('span', 'ap-count', 'あと' + n + '件'));
-      side.appendChild(apBtn(open === 'list' ? '閉じる' : '全部あとで', 'ap-all', close));
+      side.appendChild(apBtn('全部あとで', 'ap-all', close));
       head.appendChild(side);
     }
     head.setAttribute('aria-live', 'polite');
@@ -596,7 +598,7 @@
   }
   function close() {
     if (open === 'auto') { all().forEach(function (x) { later[x.it.id] = 1; }); saveLater(); say('あとでね'); }
-    open = null; render();
+    open = null; renderPop(); checkNumbers();
   }
   function tick() {
     if (!root) return;
@@ -612,7 +614,7 @@
     root.hidden = otherDialog();                               /* 後から開いた画面の上には重ねない */
     if (!open && lesson === false && !busy() && all().some(function (x) { return !later[x.it.id]; })) open = 'auto';
     if (open && root.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
-    render();
+    renderPop();
   }
 
   var css = document.createElement('style');
@@ -689,17 +691,16 @@
     '.ap-btn.ap-more{flex:none;border:0;background:none;color:var(--ink-3);padding:0 2px;font-size:16px;line-height:1.2}',
     /* ボタンの列は、中身が長くても下に残す */
     '.ap-acts{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin-top:4px;padding:8px 0 10px;position:sticky;bottom:-12px;margin-bottom:-10px;background:var(--card);z-index:1}',
-    '.ap-btn.ap-ib{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:46px;padding:0}',
+    '.ap-btn.ap-ib{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:46px;padding:0 12px;white-space:nowrap}',
     '.ap-bi svg{width:22px;height:22px;stroke-width:2}',
-    '.ap-btn.side{width:46px;flex:none;margin-right:auto}',
-    '.ap-btn.later{width:58px;flex:none;margin-left:auto}',
-    '.ap-btn.main{flex:0 0 52%;font-size:14px;font-weight:800}',
+    '.ap-btn.side{flex:none;margin-right:auto}',
+    '.ap-btn.later{flex:none;margin-left:auto}',
+    '.ap-btn.main{flex:0 1 46%;font-size:14px;font-weight:800}',
     '.ap-btn.main .ap-bi svg{width:28px;height:28px;stroke-width:3}',
     '.ap-detail{border-top:1px dashed var(--line);padding-top:7px;font-size:12px;color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere}',
     '.ap-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}',
     '.ap-btn.ap-all{border:0;background:none;color:var(--ink-3);font-size:11px;padding:0;text-decoration:underline}',
-    '.ap-pill{display:block;width:100%;margin:0 0 10px;padding:9px 14px;text-align:left;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);color:var(--ink);font:700 var(--fs-sm) var(--font);cursor:pointer}',
-    '.ap-pill[hidden]{display:none}',
+    'body.ap-open .ude-n{visibility:hidden}',
     'body.ap-open .toast{z-index:195;bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}'
   ].join('\n');
   document.head.appendChild(css);
@@ -710,10 +711,7 @@
   document.body.appendChild(root);
   window.addEventListener('resize', place);
   if ($('#ude')) new MutationObserver(place).observe($('#ude'), { attributes: true, attributeFilter: ['style', 'class'] });   /* つかんで動かしたら付いていく */
-  pill = el('button', 'ap-pill'); pill.type = 'button'; pill.hidden = true;
-  pill.addEventListener('click', function () { open = 'list'; render(true); });
-  var anchor = $('#check-banner');
-  anchor.parentNode.insertBefore(pill, anchor);
+  window.AP = { card: checkCard, isLater: function (id) { return !!later[id]; } };
 
   /* 件数が変わるたび（読み込み・OK など）に、出すかどうかを見直す */
   var origSync = syncCheckBadge;

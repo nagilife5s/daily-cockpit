@@ -10,6 +10,12 @@
   var phone = window.matchMedia('(max-width:700px)');
   state.gridMode = 'day';
 
+  /* 指で使う端末（iPad・iPhone）。ボードのカードのボタンを ✓ ▶ ⋯ だけにして大きくする */
+  var coarse = window.matchMedia('(pointer:coarse)');
+  function setTouch() { document.body.classList.toggle('touch', coarse.matches || /[?&]touch=1/.test(location.search)); }
+  if (coarse.addEventListener) coarse.addEventListener('change', setTouch); else coarse.addListener(setTouch);
+  setTouch();
+
   /* 見出しのボタン */
   [['#gridmode-pc', { week: '週の時間割', school: '学校全体' }], ['#gridmode-sp', { school: '学校全体' }]].forEach(function (x) {
     Object.keys(x[1]).forEach(function (k) { var b = document.querySelector(x[0] + ' [data-gridmode="' + k + '"]'); if (b) b.textContent = x[1][k]; });
@@ -25,6 +31,30 @@
   }
   tabs.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { setPane(b.dataset.pane); withTransition(refresh); } });
   setPane('board');
+
+  /* せまい画面は、切り替えの上に「今日の予定」と「連絡」を2行。押すと日直と給食も出る（2026-12-24） */
+  var brief = el('button', 'one-brief'), briefOpen = false, briefDate = '';
+  brief.type = 'button';
+  week.insertBefore(brief, tabs);
+  function drawBrief(date) {
+    date = briefDate = date || briefDate || realToday();
+    var dd = dayData(date) || {}, j = dd.journal || {}, ev = [];
+    visibleSchedule(dd.schedule || []).forEach(function (rec) {
+      var c = classify(rec);
+      if (!c.hidden && c.events.length) ev.push((rec.time ? rec.time + ' ' : '') + rec.name);
+    });
+    var none = dd.loading ? '…' : '—';
+    var rows = [[date === realToday() ? '今日' : mdw(date), ev.length ? ev.join('・') : (dd.loading ? '…' : '行事・出張なし')], ['連絡', j.renraku || none]];
+    if (briefOpen) rows.push(['日直', j.nichoku || none], ['給食', j.kyushoku || none]);
+    brief.textContent = '';
+    rows.forEach(function (r) { var d = el('span', 'br'); d.appendChild(el('b', null, r[0])); d.appendChild(el('span', null, r[1])); brief.appendChild(d); });
+    brief.appendChild(el('i', 'bm', briefOpen ? 'たたむ' : '日直・給食'));
+    brief.classList.toggle('open', briefOpen);
+    brief.setAttribute('aria-expanded', String(briefOpen));
+  }
+  brief.addEventListener('click', function () { briefOpen = !briefOpen; drawBrief(); });
+  var strip0 = renderDayStrip;
+  window.renderDayStrip = function (pane, date) { strip0(pane, date); try { drawBrief(date); } catch (e) {} };
 
   function place() {   /* ボードは1枚だけ。画面の幅で置き場所を移す */
     var box = phone.matches ? week : side, before = phone.matches ? document.getElementById('pane-pc') : null;

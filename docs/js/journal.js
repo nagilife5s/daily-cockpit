@@ -246,7 +246,6 @@ function udeLines() {
   var L = [], n = (typeof checkCount === 'function') ? checkCount() : 0, td = realToday();
   var g = (typeof gtdHeadline === 'function') ? gtdHeadline() : '';
   if (g) L.push({ t: g });
-  if (n) L.push({ t: 'AIからの確認があるよ（' + n + '件）', act: 'check', tip: '押すと、AIからの確認を開きます' });
   var now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
   var rows = (sideDayCache.date === td ? sideDayCache.rows : []).filter(function (r) { return r.time && hmToMin(r.time) > nm; })
     .sort(function (a, b) { return hmToMin(a.time) - hmToMin(b.time); });
@@ -257,8 +256,7 @@ function udeLines() {
   if (window.GTD && GTD.loadAi) {
     GTD.loadAi();
     var its = GTD.aiStale() ? [] : ((GTD.ai.data && GTD.ai.data.items) || []);
-    var ask = its.filter(function (a) { return GTD.aiState(a) === 'ask'; }).length, stop = its.filter(function (a) { return GTD.aiState(a) === 'stop'; }).length;
-    if (ask) L.push({ t: 'AIが返事待ちだよ（' + ask + '件）', act: 'week', tip: '押すと、ボードを開きます' });
+    var stop = its.filter(function (a) { return GTD.aiState(a) === 'stop'; }).length;
     if (stop) L.push({ t: '止まっているAIがいるよ（' + stop + '件）', act: 'week', tip: '押すと、ボードを開きます' });
   }
   var left = DUMMY_TASKS.filter(function (t) { return onTodayList(t, td) && t.status !== 'Done'; }).length;
@@ -272,6 +270,7 @@ function udeSay() {
   var m = L[udeTurn % L.length];
   udeAct = m.act || null;
   var e = $('#ude-say'); if (e) { e.textContent = m.t; e.disabled = !m.act; e.title = m.tip || ''; }
+  if (typeof checkNumbers === 'function') checkNumbers();   /* 確認の数は、ひとことと別に、いつも同じ場所に出す */
 }
 
 /* うでまるを浮かせる（2026-12-18）。広い画面では画面の上に浮いていて、つかんで好きな所へ動かせる。
@@ -284,7 +283,8 @@ function udeSay() {
   function put() {
     u.classList.toggle('quiet', quiet);
     slot.style.display = u.classList.contains('float') && !pos ? 'block' : 'none';
-    slot.style.height = quiet ? '64px' : '124px';
+    var nb = $('#ude-n'), ex = nb && !nb.hidden ? 32 : 0;
+    slot.style.height = ((quiet ? 64 : 124) + (ex ? 46 : 0)) + 'px';
     if (!u.classList.contains('float')) { u.style.left = u.style.top = ''; return; }
     var w = 56, x = pos ? pos.x : 20, y = pos ? pos.y : window.innerHeight - 56 - 62;
     x = Math.max(4, Math.min(window.innerWidth - w - 4, x)); y = Math.max(4, Math.min(window.innerHeight - w - 4, y));

@@ -348,13 +348,14 @@ function sciLeftPane() {
     ['', ...classes].forEach(function (c) {
       var cb = el('button', null, c || '全クラス');
       cb.type = 'button';
-      if ((state.sciClass || '') === c) cb.style.fontWeight = '800';
+      cb.setAttribute('aria-pressed', String((state.sciClass || '') === c));
       cb.addEventListener('click', function () { state.sciClass = c || null; renderScienceTab(); });
       lh.appendChild(cb);
     });
   }
-  var tg = el('button', null, state.sciPast ? '過去を隠す' : '過去も見る');
+  var tg = el('button', null, '過去も見る');
   tg.type = 'button';
+  tg.setAttribute('aria-pressed', String(!!state.sciPast));
   tg.addEventListener('click', function () { state.sciPast = !state.sciPast; state.sciScrollToday = state.sciPast; renderScienceTab(); });
   lh.appendChild(tg);
   var so = el('button', null, state.sciDesc ? '日付 ↓ 新しい順' : '日付 ↑ 古い順');
@@ -368,7 +369,7 @@ function sciLeftPane() {
   lh.appendChild(so);
   var diffs = all.filter(function (l) { return l.seq !== l.cseq; });
   if (diffs.length) {
-    var sy = el('button', null, '授業数を Notion に反映（' + diffs.length + '件）');
+    var sy = el('button', 'do', '授業数を Notion に反映（' + diffs.length + '件）');
     sy.type = 'button';
     sy.addEventListener('click', function () {
       sy.disabled = true; sy.textContent = '反映中…';

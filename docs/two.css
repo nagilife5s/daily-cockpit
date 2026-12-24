@@ -1,0 +1,168 @@
+/* 直し2回目（2026-12-24）
+   4  上の帯を詰める。せまい画面は切り替えの上に「今日の予定」と「連絡」を2行
+   5  指の端末は、カードに出すボタンを ✓ ▶ ⋯ だけにして大きく
+   7  確認の入口を1つに（うでまるの上の3つの数）
+   9・16  切り替え・絞り込み・実行 の3種類の部品を、どのページも同じ形に
+   ガントの表、AUTOPILOT と FOCUS の並び、時間割の位置は変えない */
+
+/* ==================== 3種類の部品 ==================== */
+/* --- 切り替え（どれか1つを選ぶ）：うすい台の上に、選んだものだけ白い札 --- */
+.seg, #gtd-root .seg, .g-root .seg, #month-root .mview, .gtd-sub.seg, #today-seg.seg, .pj-view.seg, .ck-seg{
+  gap:2px;padding:3px;border:0;border-radius:10px;background:rgba(34,51,72,.1);overflow:visible;font-size:12px}
+#gtd-root .seg, #month-root .mview, .pj-view.seg, .ck-seg{display:inline-flex}
+.seg button, #gtd-root .seg button, .g-root .seg button, #month-root .mview button, .gtd-sub.seg button, #today-seg.seg button, .pj-view.seg button, .ck-seg button{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:28px;height:auto;width:auto;min-width:0;padding:0 11px;border:0;border-radius:8px;background:transparent;
+  font-size:12px;font-weight:700;color:#52627a;white-space:nowrap;box-shadow:none;cursor:pointer}
+#gtd-root .seg button+button, #month-root .mview button+button{border-left:0}
+.seg button[aria-selected="true"], .seg button[aria-pressed="true"], #gtd-root .seg button[aria-pressed="true"], .g-root .seg button[aria-pressed="true"], #month-root .mview button[aria-pressed="true"],
+.gtd-sub.seg button[aria-selected="true"], #today-seg.seg button[aria-selected="true"], .pj-view.seg button[aria-pressed="true"], .ck-seg button[aria-pressed="true"]{
+  background:#fff;color:#223348;font-weight:800;box-shadow:0 1px 3px rgba(34,51,72,.28)}
+body.touch .seg button, body.touch #gtd-root .seg button, body.touch .g-root .seg button, body.touch #month-root .mview button, body.touch .gtd-sub.seg button, body.touch #today-seg.seg button{min-height:38px;padding:0 14px;font-size:13px}
+/* せまい画面の「ボード｜時間」も同じ部品（全幅） */
+body.one-day .one-tabs{gap:2px;padding:3px;border-radius:10px;background:rgba(34,51,72,.1);margin:0 0 10px}
+.one-tabs button{border:0;border-radius:8px;background:transparent;min-height:38px;padding:0 8px;font-weight:700;color:#52627a}
+.one-tabs button[aria-pressed="true"]{background:#fff;color:#223348;font-weight:800;border-color:transparent;box-shadow:0 1px 3px rgba(34,51,72,.28)}
+/* 絵だけだった切り替えに、いつも言葉を出す */
+.gtd-sub.seg button .nm{display:inline}
+.gtd-sub.seg .mini{font-size:10.5px;font-weight:800;color:#b8323f}
+
+/* --- 絞り込み（押すと出る・消える）：1枚ずつの札。入っているときは青い札 --- */
+.kf-month .kf-item, .g-root .g-flag, .g-root .g-btn.g-donebtn, .g-root .g-btn.g-traybtn, .sci-lh button, body.one-day .one-fold button, #gtd-root .dtabs button{
+  display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:0 10px;border:1px solid #cbd7e6;border-radius:8px;background:#fcfdff;
+  font-size:12px;font-weight:700;color:#52627a;white-space:nowrap;cursor:pointer;box-shadow:none}
+.kf-month .kf-item:has(input:checked), .g-root .g-flag.on, .g-root .g-btn.g-donebtn.on, .g-root .g-btn.g-traybtn.on, .sci-lh button[aria-pressed="true"],
+body.one-day .one-fold button[aria-pressed="true"], #gtd-root .dtabs button[aria-expanded="true"]{
+  background:#dfe9f6;border-color:#3f70a5;color:#223348}
+body.touch .kf-month .kf-item, body.touch .g-root .g-flag, body.touch .g-root .g-btn.g-donebtn, body.touch .g-root .g-btn.g-traybtn, body.touch .sci-lh button, body.touch #gtd-root .dtabs button{min-height:38px;padding:0 12px;font-size:13px}
+.g-root .g-flag.hot{color:var(--redtx)}
+.g-root .g-flag.on, .g-root .g-flag.hot.on{color:#223348}
+.g-root .g-flag .lb, .g-root .g-btn .lb{font-weight:700}
+/* Month の区分：チェックの箱はやめて、札ごと押す。点は予定の色のまま、消すと白抜き */
+.kindfilter.kf-month{gap:6px;margin:2px 0 10px}
+.kf-month .kf-item{position:relative}
+.kf-month .kf-item input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.kf-month .kf-item:has(input:focus-visible){outline:2px solid #3f70a5;outline-offset:1px}
+.kf-month .kf-dot{width:10px;height:10px;border:2px solid var(--k);box-sizing:border-box}
+.kf-month .kf-item:not(:has(input:checked)){color:#8794a6;font-weight:600}
+.kf-month .kf-item:not(:has(input:checked)) .kf-dot{background:transparent}
+.sch-legend{margin:8px 0 10px}
+.sch-legend-h{font-size:11px;font-weight:800;color:#52627a;letter-spacing:.04em}
+.sch-legend-dot{width:10px;height:10px}
+
+/* --- 実行（押すと何かが起きる）：白いボタン。日付送りは ‹ 日付 › 今日 の順 --- */
+.sci-lh button.do, .today-head .dnav button, #month-root .mnav .mdn button, .g-root .g-nav .g-btn{
+  display:inline-flex;align-items:center;justify-content:center;min-height:30px;min-width:30px;width:auto;height:auto;padding:0 8px;border:1px solid #c3cfdf;border-radius:8px;background:#fff;
+  font-size:13px;font-weight:800;color:#223348;cursor:pointer;box-shadow:0 1px 2px rgba(34,51,72,.1)}
+.sci-lh button.do{font-size:12px;padding:0 12px;border-color:#3f70a5;color:#234a78}
+.today-head .dnav button:disabled, #month-root .mnav .mdn button:disabled{opacity:.4;box-shadow:none;cursor:default}
+.today-head .dnav button[data-d="today"], .today-head .dnav button[data-n="0"], #month-root .mnav .mdn .thismonth, .g-root .g-nav .g-now{font-size:12px;padding:0 12px;border-radius:8px}
+body.touch .sci-lh button.do, body.touch .today-head .dnav button, body.touch #month-root .mnav .mdn button, body.touch .g-root .g-nav .g-btn{min-height:38px;min-width:38px}
+.today-head .dnav, #month-root .mnav .mdn{display:inline-flex;align-items:center;gap:4px}
+.today-head .dnav .today-date, #month-root .mnav .mdn .mlabel{min-width:5.6em;text-align:center;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
+#month-root .mnav .mdn .mlabel{min-width:6.4em}
+/* 切り替えは左、日付送りは右 */
+#month-root .mnav .mdn{margin-left:auto}
+#month-root .mnav .mnote{margin-left:4px}
+.g-root .g-nav{gap:4px}
+#tab-today{position:relative}
+@media (min-width:701px){
+  #today-root > .today-head{position:absolute;top:2px;right:0;margin:0}
+}
+@media (max-width:700px){
+  #month-root .mnav .mnote{display:none}
+  .today-head{margin:0 0 12px}
+}
+/* Science：学年の切り替えと、授業｜単元の切り替えは離す */
+#tab-science .task-head{display:flex;align-items:center;gap:12px}
+#tab-science .task-head .sci-panetoggle{margin-left:auto}
+
+/* ==================== 7 確認の入口は1つ ==================== */
+.ude-n{display:flex;gap:4px;flex:none}
+.ude-n[hidden]{display:none}
+.ude-n button{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 6px 0 8px;border:1px solid rgba(255,255,255,.95);border-radius:8px;background:#fff;
+  font:700 11px/1 var(--font);color:#223348;white-space:nowrap;cursor:pointer;box-shadow:0 4px 12px -8px rgba(34,51,72,.6)}
+.ude-n button b{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;border-radius:9px;box-sizing:border-box;font-size:11px;font-weight:800;color:#fff;background:#64748b}
+.ude-n button[data-sec="ask"] b{background:#c2410c}
+.ude-n button[data-sec="look"] b{background:#2563a8}
+.ude-n button.zero{color:#8794a6;font-weight:600}
+.ude-n button.zero b{background:#e3e9f1;color:#8794a6}
+.ude-n button:hover{background:#eef4fb}
+body.touch .ude-n button{height:34px;padding:0 8px 0 10px;font-size:12px}
+body.touch .ude.float .ude-n button{height:44px;padding:0;font-size:10.5px}
+@media (max-width:700px){body.touch .ude-n button{height:32px}}
+.ude.float .ude-n{position:absolute;left:-6px;bottom:62px;width:168px;gap:0;padding:2px;border-radius:10px;background:#fff;box-shadow:0 8px 20px -10px rgba(34,51,72,.6)}
+.ude.float .ude-n button{flex:1 1 0;flex-direction:column;justify-content:center;gap:2px;height:38px;padding:0;border:0;border-radius:8px;background:none;box-shadow:none;font-size:10px}
+.ude.float .ude-n button + button{box-shadow:-1px 0 0 #e3e9f1}
+.ude.float .ude-n button:hover{background:#eef4fb}
+.ude.float .ude-n button b{min-width:20px;height:18px;font-size:12px}
+.ude.float:has(.ude-n:not([hidden])) .ude-say{bottom:112px}
+.ude.float.to-l .ude-n{left:auto;right:-6px}
+.ude.float.to-b .ude-n{bottom:auto;top:62px}
+.ude.float.to-b:has(.ude-n:not([hidden])) .ude-say{bottom:auto;top:112px}
+.ude.float.dragging .ude-n{pointer-events:none;opacity:.85}
+@media (max-width:999px){
+  .ude{flex-direction:row;justify-content:flex-start;flex-wrap:wrap;row-gap:6px}
+  .ude .ude-who{order:1}.ude .ude-say{order:2}.ude .ude-n{order:3}
+}
+/* 確認のページ */
+.ck-desc{font-size:12px;color:var(--ink-3);margin:0 0 8px}
+.ck-sub{display:flex;align-items:center;gap:6px;margin:12px 0 6px;font-size:12px;font-weight:800;color:var(--ink-2)}
+.ck-sub b{font-size:11px;color:var(--ink-3)}
+.ck-body .ap-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px}
+.ck-body .ap-card .ap-acts{position:static;margin-bottom:0;padding-bottom:0;background:none}
+
+/* ==================== 5 指の端末のボタン ==================== */
+#gtd-root .tmenu{display:none}
+body.touch #gtd-root .tmenu{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%;width:100%;margin:0 0 6px}
+body.touch #gtd-root .tmenu button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;font-size:13px;font-weight:700}
+#gtd-root .tmenu svg{width:16px;height:16px}
+#gtd-root .tmenu img{width:20px;height:20px;border-radius:5px;object-fit:cover}
+body.touch #gtd-root .k .go.ude, body.touch #gtd-root .k .mv.cl{display:none}
+body.touch #gtd-root .k .go{width:46px;height:40px;border-radius:8px;font-size:15px}
+body.touch #gtd-root .k .go.fin{font-size:19px}
+body.touch #gtd-root .k .mv{display:inline-flex;align-items:center;justify-content:center;min-width:46px;height:40px;padding:0;border-radius:8px;font-size:20px}
+body.touch #gtd-root .k .acts{gap:8px}
+body.touch #gtd-root .k .rt{gap:8px}
+body.touch #gtd-root .k .rt:has(.acts){flex-basis:100%;justify-content:flex-end;margin-top:6px}
+body.touch #gtd-root .k .acts + .mv, body.touch #gtd-root .k .rt .mv{margin-left:0}
+body.touch #gtd-root .menu button{min-height:40px;font-size:13px}
+body.touch #gtd-root .atp button{min-width:0;max-width:none;min-height:40px}
+body.touch #gtd-root .reqcf button, body.touch #gtd-root .anscf button, body.touch #gtd-root .opts button{min-height:40px;padding-left:14px;padding-right:14px;font-size:13px}
+body.touch #gtd-root .addbtn{width:40px;height:40px}
+body.touch #gtd-root .tabs button{min-height:36px;padding:0 12px}
+@media (max-width:700px){
+  #gtd-root .dtabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-10px;padding-right:10px}
+  #gtd-root .dtabs::-webkit-scrollbar{display:none}
+  #gtd-root .dtabs button{flex:none}
+  body.touch #gtd-root .seg button{min-height:34px}
+  body.touch #gtd-root .dtabs button{min-height:36px}
+  body.one-day .one-tabs{margin-bottom:8px}
+}
+
+/* ==================== 4 上の帯 ==================== */
+@media (min-width:1101px){
+  /* 見出しはやめて、行事は1行。日直・連絡・給食も1行ずつ（マウスを乗せると全部読める） */
+  body.one-day #pane-pc > section:has(> .js-band-events) > .sec-h{display:none}
+  body.one-day #pane-pc > section:has(> .js-band-events), body.one-day #pane-pc > section:has(> .js-daystrip){padding-top:6px;padding-bottom:6px;margin-bottom:6px}
+  body.one-day #pane-pc .js-band-events{min-height:0}
+  body.one-day #pane-pc .daystrip .ds{min-height:0;padding-top:3px;padding-bottom:3px}
+  body.one-day #pane-pc .daystrip .ds span:not(.hicon){-webkit-line-clamp:1}
+}
+.one-brief{display:none}
+@media (max-width:1100px){
+  body.one-day .one-brief{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;align-items:center;width:100%;margin:0 0 8px;padding:8px 10px;text-align:left;
+    border:1px solid rgba(255,255,255,.95);border-radius:10px;background:rgba(255,255,255,.86);font:inherit;font-size:12.5px;line-height:1.45;color:#223348;cursor:pointer;box-shadow:0 8px 24px -18px rgba(34,51,72,.6)}
+  .one-brief .br{grid-column:1;display:flex;gap:8px;min-width:0}
+  .one-brief .br b{flex:none;min-width:2.6em;font-weight:800;color:#3f5a7c}
+  .one-brief .br span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .one-brief.open .br span{white-space:normal;overflow-wrap:anywhere}
+  .one-brief .bm{grid-column:2;grid-row:1 / span 2;align-self:center;font-style:normal;font-size:10.5px;font-weight:700;color:#52627a;white-space:nowrap;border:1px solid #cbd7e6;border-radius:8px;padding:5px 7px;background:#fcfdff}
+  .one-brief.open .bm{grid-row:1}
+  /* 同じ中身の大きい帯は出さない（上の2行にまとめた） */
+  body.one-day #pane-pc > section:has(> .js-daystrip), body.one-day #pane-sp section:has(> .js-daystrip), body.one-day #pane-sp section:has(> .js-band-events){display:none!important}
+}
+
+/* マウスで使う画面が せまいとき（1500px 未満）は、ガントの上の札は絵と数だけ（乗せると名前が出る）。指の端末はいつも言葉つき */
+@media (max-width:1499px){
+  body:not(.touch) .g-root .g-flag:not(.on) .lb, body:not(.touch) .g-root .g-btn.g-donebtn:not(.on) .lb, body:not(.touch) .g-root .g-btn.g-traybtn:not(.on) .lb{display:none}
+}

@@ -128,6 +128,8 @@
       checkReqs();
       if (onScreen() && !S.pick && !drag) render();
       if (typeof udeSay === 'function') udeSay();
+      var cr = document.getElementById('check-root');
+      if (state.mode === 'check' && cr && !cr.contains(document.activeElement)) renderCheckTab();
     }).withFailureHandler(function () {}).getAiNow();
   }
   function botFace(name, a) {
@@ -317,7 +319,7 @@
   }
   function openCal(id, btn) {
     var t = byId(id); if (!t) return;
-    var base = t.date || today(), r = btn.getBoundingClientRect(), W = 240, H = 290;
+    var big = document.body.classList.contains('touch'), base = t.date || today(), r = btn.getBoundingClientRect(), W = big ? 300 : 240, H = big ? 420 : 300;
     S.menu = null;
     S.cal = { id: id, y: +base.slice(0, 4), m: +base.slice(5, 7) - 1,
               x: Math.max(8, Math.min(r.right - W, window.innerWidth - W - 8)), y2: Math.max(8, Math.min(r.bottom + 4, window.innerHeight - H - 8)) };

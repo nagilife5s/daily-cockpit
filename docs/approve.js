@@ -7,7 +7,7 @@
    ・画面のうでまるがしゃべる形。広い画面はうでまるの今いる所から、狭い画面は左下に降りてきて出す
    ・ひとことと返事は決まった文から選ぶだけ。後ろの画面は暗くしない（そのまま触れる）
    ・授業のコマの時間は出さない。終わったら出る。今日の予定が読めないときも出さない
-   ・「あとで」の分は、ホームの「あとで ○件」から一覧で見る（この端末に覚える）
+   ・「あとで」の分は、うでまるの所の「あとで」の数から、確認のページで見る（この端末に覚える。2026-12-24）
    ・通知・音・service worker は無い。コックピットを開いている間だけ
    メールや INBOX の結果を足すときは AP_SOURCES に1件足す（items と card を書く）
    index.html の後ろで読み込む（index.html の関数をそのまま使う）
@@ -534,6 +534,8 @@
       stand.style.left = '12px'; stand.style.bottom = (foot + 8) + 'px';
       r = stand.getBoundingClientRect();
     }
+    var nb = $('#ude-n');
+    if (stand.hidden && nb && !nb.hidden) r = { top: r.top - 48, bottom: r.bottom, left: r.left, width: r.width };   /* うでまるの上の3つの数は隠さない */
     var w = Math.min(420, W - 16);
     var left = Math.max(8, Math.min(W - w - 8, r.left - 8));
     var above = r.top - 22, below = H - r.bottom - 22;
@@ -689,6 +691,7 @@
     '.ap-btn.pri{background:var(--c-events);border-color:var(--c-events);color:#fff}',
     '.ap-btn.warn{color:var(--c-leave)}',
     '.ap-btn.ap-more{flex:none;border:0;background:none;color:var(--ink-3);padding:0 2px;font-size:16px;line-height:1.2}',
+    'body.touch .ap-btn.ap-more{min-width:40px;min-height:36px;margin:-6px -6px 0 0;font-size:20px}',
     /* ボタンの列は、中身が長くても下に残す */
     '.ap-acts{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin-top:4px;padding:8px 0 10px;position:sticky;bottom:-12px;margin-bottom:-10px;background:var(--card);z-index:1}',
     '.ap-btn.ap-ib{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:46px;padding:0 12px;white-space:nowrap}',
@@ -700,7 +703,7 @@
     '.ap-detail{border-top:1px dashed var(--line);padding-top:7px;font-size:12px;color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere}',
     '.ap-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}',
     '.ap-btn.ap-all{border:0;background:none;color:var(--ink-3);font-size:11px;padding:0;text-decoration:underline}',
-    'body.ap-open .ude-n{visibility:hidden}',
+    'body.ap-stand #ude .ude-n{visibility:visible}',
     'body.ap-open .toast{z-index:195;bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}'
   ].join('\n');
   document.head.appendChild(css);
@@ -711,7 +714,8 @@
   document.body.appendChild(root);
   window.addEventListener('resize', place);
   if ($('#ude')) new MutationObserver(place).observe($('#ude'), { attributes: true, attributeFilter: ['style', 'class'] });   /* つかんで動かしたら付いていく */
-  window.AP = { card: checkCard, isLater: function (id) { return !!later[id]; } };
+  window.AP = { card: checkCard, isLater: function (id) { return !!later[id]; }, isHandled: function (id) { return !!handled[id]; },
+    hasMerge: function (a) { return !!mergeTarget(a); } };
 
   /* 件数が変わるたび（読み込み・OK など）に、出すかどうかを見直す */
   var origSync = syncCheckBadge;

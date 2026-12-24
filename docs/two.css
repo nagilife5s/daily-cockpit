@@ -7,15 +7,15 @@
 
 /* ==================== 3種類の部品 ==================== */
 /* --- 切り替え（どれか1つを選ぶ）：うすい台の上に、選んだものだけ白い札 --- */
-.seg, #gtd-root .seg, .g-root .seg, #month-root .mview, .gtd-sub.seg, #today-seg.seg, .pj-view.seg, .ck-seg{
+.seg, #gtd-root .seg, .g-root .seg, #month-root .mview, .gtd-sub.seg, #today-seg.seg, .pj-view.seg{
   gap:2px;padding:3px;border:0;border-radius:10px;background:rgba(34,51,72,.1);overflow:visible;font-size:12px}
-#gtd-root .seg, #month-root .mview, .pj-view.seg, .ck-seg{display:inline-flex}
-.seg button, #gtd-root .seg button, .g-root .seg button, #month-root .mview button, .gtd-sub.seg button, #today-seg.seg button, .pj-view.seg button, .ck-seg button{
+#gtd-root .seg, #month-root .mview, .pj-view.seg{display:inline-flex}
+.seg button, #gtd-root .seg button, .g-root .seg button, #month-root .mview button, .gtd-sub.seg button, #today-seg.seg button, .pj-view.seg button{
   display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:28px;height:auto;width:auto;min-width:0;padding:0 11px;border:0;border-radius:8px;background:transparent;
   font-size:12px;font-weight:700;color:#52627a;white-space:nowrap;box-shadow:none;cursor:pointer}
 #gtd-root .seg button+button, #month-root .mview button+button{border-left:0}
 .seg button[aria-selected="true"], .seg button[aria-pressed="true"], #gtd-root .seg button[aria-pressed="true"], .g-root .seg button[aria-pressed="true"], #month-root .mview button[aria-pressed="true"],
-.gtd-sub.seg button[aria-selected="true"], #today-seg.seg button[aria-selected="true"], .pj-view.seg button[aria-pressed="true"], .ck-seg button[aria-pressed="true"]{
+.gtd-sub.seg button[aria-selected="true"], #today-seg.seg button[aria-selected="true"], .pj-view.seg button[aria-pressed="true"]{
   background:#fff;color:#223348;font-weight:800;box-shadow:0 1px 3px rgba(34,51,72,.28)}
 body.touch .seg button, body.touch #gtd-root .seg button, body.touch .g-root .seg button, body.touch #month-root .mview button, body.touch .gtd-sub.seg button, body.touch #today-seg.seg button{min-height:38px;padding:0 14px;font-size:13px}
 /* せまい画面の「ボード｜時間」も同じ部品（全幅） */
@@ -89,7 +89,7 @@ body.touch .sci-lh button.do, body.touch .today-head .dnav button, body.touch #m
 .ude-n button:hover{background:#eef4fb}
 body.touch .ude-n button{height:34px;padding:0 8px 0 10px;font-size:12px}
 body.touch .ude.float .ude-n button{height:44px;padding:0;font-size:10.5px}
-@media (max-width:700px){body.touch .ude-n button{height:32px}}
+@media (max-width:700px){body.touch .ude-n button{height:28px;padding:0 6px 0 8px}.ude{row-gap:4px}}
 .ude.float .ude-n{position:absolute;left:-6px;bottom:62px;width:168px;gap:0;padding:2px;border-radius:10px;background:#fff;box-shadow:0 8px 20px -10px rgba(34,51,72,.6)}
 .ude.float .ude-n button{flex:1 1 0;flex-direction:column;justify-content:center;gap:2px;height:38px;padding:0;border:0;border-radius:8px;background:none;box-shadow:none;font-size:10px}
 .ude.float .ude-n button + button{box-shadow:-1px 0 0 #e3e9f1}
@@ -137,6 +137,14 @@ body.touch #gtd-root .tabs button{min-height:36px;padding:0 12px}
   body.touch #gtd-root .seg button{min-height:34px}
   body.touch #gtd-root .dtabs button{min-height:36px}
   body.one-day .one-tabs{margin-bottom:8px}
+  .one-tabs button{min-height:34px}
+  body.one-day .one-brief{padding:6px 10px;margin-bottom:6px;line-height:1.4}
+  /* カードのボタンは、入るときは札と同じ行（入らないカードだけ次の行） */
+  body.touch #gtd-root .k .rt:has(.acts){flex-basis:auto;margin-top:0}
+  body.touch #gtd-root .k .go, body.touch #gtd-root .k .mv{width:44px;min-width:44px}
+  /* 引き出しの札は横に送る。右に続きがあることを、ぼかしで見せる */
+  #gtd-root .dtabs{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);padding-right:34px}
+  .seg button{flex:1 1 auto}
 }
 
 /* ==================== 4 上の帯 ==================== */
@@ -162,7 +170,24 @@ body.touch #gtd-root .tabs button{min-height:36px;padding:0 12px}
   body.one-day #pane-pc > section:has(> .js-daystrip), body.one-day #pane-sp section:has(> .js-daystrip), body.one-day #pane-sp section:has(> .js-band-events){display:none!important}
 }
 
-/* マウスで使う画面が せまいとき（1500px 未満）は、ガントの上の札は絵と数だけ（乗せると名前が出る）。指の端末はいつも言葉つき */
-@media (max-width:1499px){
+/* マウスで使う画面が せまいとき（1280px 未満）は、ガントの上の札は絵と数だけ（乗せると名前が出る）。指の端末はいつも言葉つき */
+@media (max-width:1279px){
   body:not(.touch) .g-root .g-flag:not(.on) .lb, body:not(.touch) .g-root .g-btn.g-donebtn:not(.on) .lb, body:not(.touch) .g-root .g-btn.g-traybtn:not(.on) .lb{display:none}
 }
+
+/* 残っていた日付送り（Main の左、週の時間割、iPhone の「時間」）も、実行のボタンと同じ角 */
+.weeknav button, .day-nav button.arrow{border-radius:8px}
+.weeknav .thisweek{border-radius:8px}
+/* 確認のページ：指の端末は押す所を大きく、承認と却下は離す */
+body.touch .ck-btn{min-height:40px;padding-left:14px;padding-right:14px;font-size:13px}
+body.touch .ck-acts{gap:10px}
+body.touch .ck-chip{min-height:36px}
+/* 指の端末の「日付を変える」カレンダー */
+body.touch #gtd-root .calpop{width:300px;padding:12px}
+body.touch #gtd-root .calpop .ch button{width:40px;height:38px;font-size:18px}
+body.touch #gtd-root .calpop .cg button{height:38px;font-size:14px}
+body.touch #gtd-root .calpop .cf button{min-height:38px;padding:0 16px;font-size:13px}
+/* うでまるを静かにしているとき（ふきだしをしまったとき）は、数の板も小さく：数だけ */
+.ude.float.quiet .ude-n{width:auto;left:0}
+.ude.float.quiet .ude-n button{flex:none;width:26px;height:24px;font-size:0;gap:0}
+.ude.float.quiet .ude-n button b{font-size:11px;min-width:18px;height:18px}

@@ -122,10 +122,13 @@ function renderJournalTab() {
   /* 見方の切り替え（一覧が既定）と、本文の検索 */
   var bar = el('div', 'jr-bar');
   var view = state.jrView || 'list';
+  var vseg = el('div', 'seg'); vseg.setAttribute('role', 'group');
+  bar.appendChild(vseg);
   [['list', '一覧'], ['cal', 'カレンダー']].forEach(function (v) {
-    var b = el('button', 'pj-chip' + (view === v[0] ? ' on' : ''), v[1]);
+    var b = el('button', null, v[1]);
+    b.type = 'button'; b.setAttribute('aria-pressed', String(view === v[0]));
     b.addEventListener('click', function () { state.jrView = v[0]; window.scrollTo(0, 0); renderJournalTab(); });
-    bar.appendChild(b);
+    vseg.appendChild(b);
   });
   if (view === 'list') {
     var inp = document.createElement('input');
@@ -243,7 +246,7 @@ function renderJournalCal(root) {
    AIからの確認／次の予定まであと何分／AIの返事待ち／止まっているAI／今日のタスクの残り。分かっていないことは言わない */
 var udeTurn = 0, udeAct = null;
 function udeLines() {
-  var L = [], n = (typeof checkCount === 'function') ? checkCount() : 0, td = realToday();
+  var L = [], td = realToday();
   var g = (typeof gtdHeadline === 'function') ? gtdHeadline() : '';
   if (g) L.push({ t: g });
   var now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
@@ -283,8 +286,8 @@ function udeSay() {
   function put() {
     u.classList.toggle('quiet', quiet);
     slot.style.display = u.classList.contains('float') && !pos ? 'block' : 'none';
-    var nb = $('#ude-n'), ex = nb && !nb.hidden ? 32 : 0;
-    slot.style.height = ((quiet ? 64 : 124) + (ex ? 46 : 0)) + 'px';
+    var nb = $('#ude-n');
+    slot.style.height = ((quiet ? 64 : 124) + (nb && !nb.hidden ? 46 : 0)) + 'px';
     if (!u.classList.contains('float')) { u.style.left = u.style.top = ''; return; }
     var w = 56, x = pos ? pos.x : 20, y = pos ? pos.y : window.innerHeight - 56 - 62;
     x = Math.max(4, Math.min(window.innerWidth - w - 4, x)); y = Math.max(4, Math.min(window.innerHeight - w - 4, y));

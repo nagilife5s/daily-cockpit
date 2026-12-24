@@ -254,8 +254,7 @@ function openCheck(sec) {
 $('#ude-n').addEventListener('click', function (e) { var b = e.target.closest('button[data-sec]'); if (b) openCheck(b.dataset.sec); });
 $('#check-banner').addEventListener('click', openCheck);
 $('#ude-say').addEventListener('click', function () {
-  if (udeAct === 'check' && checkCount()) openCheck();
-  else if (udeAct === 'week') { var w = document.querySelector('#tabs button[data-mode="week"]'); if (w) w.click(); if (window.ONE) ONE.showBoard(); }
+  if (udeAct === 'week') { var w = document.querySelector('#tabs button[data-mode="week"]'); if (w) w.click(); if (window.ONE) ONE.showBoard(); }
   else if (udeAct === 'gtd') { var b = document.querySelector('#tabs button[data-mode="gtd"]'); if (b) b.click(); }
 });
 setTimeout(function () { loadChecks(true); }, 1500);   /* 週の読み込みを先に通す */

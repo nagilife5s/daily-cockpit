@@ -9,7 +9,7 @@ function checkPendingYob(y) { return !!(y.answer && y.answer.trim()); }
 function checkPendingTei(t) { return !!(t.approved || t.rejected); }
 function checkLists() {
   var d = checks.data || { ai: [], yobina: [], teian: [] };
-  var ai = d.ai.filter(function (a) { return !checks.hidden[a.id]; });
+  var ai = d.ai.filter(function (a) { return !checks.hidden[a.id] && !(window.AP && AP.isHandled(a.id)); });   /* 吹き出しやカードで押した物は、書き込みが届く前に読み直しても戻さない */
   var yob = d.yobina.filter(function (y) { return !checks.hidden[y.id]; });
   var tei = d.teian.filter(function (t) { return !checks.hidden[t.id]; });
   return {
@@ -194,9 +194,10 @@ function ckAiItem(a) {
 }
 /* 目を通す・あとで の中身。カードは、うでまるの吹き出しと同じ形（approve.js の AP.card）。タスクと予定は左の印で見分ける */
 function ckAiBody(box, list) {
-  if (list.length > 1) box.appendChild(ckBtn('まとめてOK（' + list.length + '件）', 'wide', function () {
-    if (!confirm(list.length + '件を OK にします（AI追加のチェックを外します）')) return;
-    var items = list.map(function (a) { return { db: a.db, id: a.id }; });
+  var plain = list.filter(function (a) { return !(window.AP && AP.hasMerge(a)); }), keep = list.length - plain.length;
+  if (plain.length > 1) box.appendChild(ckBtn('まとめてOK（' + plain.length + '件）', 'wide', function () {
+    if (!confirm(plain.length + '件をそのまま OK にします。' + (keep ? '「まとめる」の案がある ' + keep + '件は残します。' : '') + '\nカードで選び直した日付やプロジェクトは入りません。')) return;
+    var items = plain.map(function (a) { return { db: a.db, id: a.id }; });
     items.forEach(function (it) { checks.hidden[it.id] = true; });
     syncCheckBadge(); renderCheckTab();
     checkWrite('checkAck', [items], function () { items.forEach(function (it) { delete checks.hidden[it.id]; }); syncCheckBadge(); renderCheckTab(); });

@@ -234,10 +234,13 @@ function renderProjectList(root) {
   var showDone = state.pjShowDone;
 
   var bar = el('div', 'pj-bar');
+  var kseg = el('div', 'seg'); kseg.setAttribute('role', 'group');
+  bar.appendChild(kseg);
   [['all', 'すべて'], ['仕事', '仕事'], ['プライベート', 'プライベート']].forEach(function (k) {
-    var b = el('button', 'pj-chip' + (kindF === k[0] ? ' on' : ''), k[1]);
+    var b = el('button', null, k[1]);
+    b.type = 'button'; b.setAttribute('aria-pressed', String(kindF === k[0]));
     b.addEventListener('click', function () { lsSetSafe('dc.pjKind', k[0]); renderProjectTab(); });
-    bar.appendChild(b);
+    kseg.appendChild(b);
   });
   var sel = document.createElement('select');
   sel.className = 'ksel pj-sort';

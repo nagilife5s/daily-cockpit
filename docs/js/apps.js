@@ -10,13 +10,12 @@
 
   /* lock: 'pass'＝合言葉 / 'key'＝パスキー / 'google'＝Googleログイン / ''＝だれでも開ける
      who : 'me'＝自分だけ / 'class'＝授業で生徒も使う / 'family'＝家族も使う */
+  /* Universe と理科シミュレーションは SCIENCE DECK から開けるので、ここには出さない（2026-12-30 しんすけさん）。アプリ自体は残す */
   var DC_APPS = [
     { group: '理科の授業', items: [
       { name: 'SCIENCE DECK', use: '授業の教材の目次（スライド・ワークシート・フォーム）', url: 'https://rika-form.nagi-life-5s.workers.dev/admin', lock: 'pass', who: 'me', mark: 'SD', color: '#3E86AC' },
       { name: 'Qraft', use: 'クラス対戦のクイズとリカリア（先生は Google ログイン）', url: 'https://nagilife5s.github.io/qraft/', lock: '', who: 'class', mark: 'Q', color: '#7A6FB0' },
-      { name: 'Qraft の記録', use: 'おうちで練習の記録を見る', url: 'https://nagilife5s.github.io/qraft/records.html', lock: 'google', who: 'me', mark: 'Q記', color: '#7A6FB0' },
-      { name: 'Universe', use: '中3「地球と宇宙」の3Dシミュレーター', url: 'https://nagilife5s.github.io/universe/', lock: '', who: 'class', mark: 'U', color: '#223348' },
-      { name: '理科シミュレーション', use: '生徒に配っているシミュレーターの目次', url: 'https://nagilife5s.github.io/rika/', lock: '', who: 'class', mark: '理', color: '#4E9A6B' }
+      { name: 'Qraft の記録', use: 'おうちで練習の記録を見る', url: 'https://nagilife5s.github.io/qraft/records.html', lock: 'google', who: 'me', mark: 'Q記', color: '#7A6FB0' }
     ] },
     { group: '自分と家族', items: [
       { name: 'Crate', use: '自分の音源と YouTube を聴くプレーヤー', url: 'https://crate.nagi-life-5s.workers.dev/', lock: 'pass', who: 'me', mark: 'C', color: '#B0566A' },

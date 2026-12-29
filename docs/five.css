@@ -1,0 +1,70 @@
+/* 2026-12-30 の直し：1 選ぶ一覧をカードに／2 行のボタンの重なり／3 タスクの「やること」と本文を見る */
+
+/* ---- 1 今日に入れるタスクを選ぶ：1件1枚のカード ----
+   前は1件1行の表で、長い名前が切れ、どこを押せばよいかが分かりにくかった。カードのどこを押しても選べる */
+.tp{width:min(1120px,100%)}
+.tp-l{padding:4px 12px 12px}
+.tp-g{margin:8px -12px 4px;padding:6px 14px}
+.tp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:8px;padding:4px 0 6px}
+.tp-r.tp-c{position:relative;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:5px;min-height:62px;box-sizing:border-box;padding:9px 10px 9px 38px;
+  border:1px solid #d3dce8;border-left:4px solid #5b8fc9;border-radius:10px;background:#fff;box-shadow:0 3px 10px -8px rgba(34,51,72,.55);cursor:pointer;transition:transform .1s,box-shadow .1s}
+.tp-r.tp-c:hover{background:#fff;transform:translateY(-1px);box-shadow:0 8px 16px -10px rgba(34,51,72,.6)}
+.tp-r.tp-c input{position:absolute;left:11px;top:11px;width:18px;height:18px;margin:0;accent-color:#2f6fa8;cursor:pointer}
+.tp-r.tp-c:focus-within{outline:2px solid #2f6fa8;outline-offset:1px}
+.tp-r.tp-c .n{flex:none;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;font-size:13.5px;font-weight:700;line-height:1.4;color:#223348}
+.tp-c .memo{font-size:11.5px;line-height:1.5;color:#52627a;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tp-c .f{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:auto;padding-top:2px;min-width:0}
+.tp-c .f > *{max-width:100%}
+.tp-c .pj{font-size:10.5px;font-weight:700;color:#3d4d63;background:#edf1f6;border-radius:5px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-c .c.dl:not(.ag){background:#fdecea;border-radius:5px;padding:0 6px}
+.tp-c .c:not(.dl):not(.tm){background:#e8f0fa;border-radius:5px;padding:0 6px}
+/* 選んだカード */
+.tp-r.tp-c.on{background:#e3eefb;border-color:#2f6fa8;border-left-color:#2f6fa8;box-shadow:inset 0 0 0 1px #2f6fa8,0 3px 10px -8px rgba(34,51,72,.55)}
+.tp-r.tp-c.on:hover{background:#e3eefb}
+/* 組ごとの帯の色（ボードと同じ：連絡待ちは金、いつかやるは灰、積み残しは赤） */
+.tp-grid.g-wait .tp-c:not(.on){border-left-color:#b9952f}
+.tp-grid.g-some .tp-c:not(.on){border-left-color:#9aa8ba}
+.tp-grid.g-over .tp-c:not(.on){border-left-color:#c2413f}
+body.touch .tp-r.tp-c{min-height:64px;padding:11px 12px 11px 44px}
+body.touch .tp-r.tp-c input{width:22px;height:22px;left:12px;top:12px}
+@media (max-width:700px){
+  .tp-grid{grid-template-columns:minmax(0,1fr)}
+  .tp-r.tp-c{flex-wrap:nowrap;padding-top:10px;padding-bottom:10px}
+  .tp-r.tp-c .n{flex-basis:auto}
+  .tp-r.tp-c .c{display:inline}
+}
+
+/* ---- 2 行にポインタを乗せたとき：出てくるボタンの帯と、下の印が重ならないようにする ----
+   帯は行の右はしに重ねて出す（2026-12-25）。その下にある期限の印・「登録から○日」の札・時刻などが、帯の左や右から半分だけはみ出して見えていた。
+   乗せている間は、下の印を見えなくする（場所は取ったままなので、名前の切れ方も行の高さも動かない） */
+body:not(.touch) #gtd-root .c3 .k.line:has(.m > .rt button):hover .m > *:not(.rt),
+body:not(.touch) #gtd-root .c3 .k.line:has(.m > .rt button):focus-within .m > *:not(.rt),
+body:not(.touch) #gtd-root .c3 .k.line:has(.m > .rt button):hover .av,
+body:not(.touch) #gtd-root .c3 .k.line:has(.m > .rt button):focus-within .av{visibility:hidden}
+
+/* ---- 3 タスクの中身 ---- */
+/* やることが書いてある行の印 */
+#gtd-root .hasnote{flex:none;display:inline-flex;align-items:center;color:#6b7b90}
+#gtd-root .hasnote svg{width:13px;height:13px}
+#gtd-root .c3 .k.isopen .hasnote{display:none}
+/* 開いたカードの中身：やること（全部）と、ページの本文。読む場所なので、文字を選べる */
+#gtd-root .k .kbody{margin:6px 2px 8px 22px;padding:9px 11px;border:1px solid #e1e8f1;border-radius:8px;background:#f5f8fc;color:#223348;font-size:12.5px;line-height:1.65;cursor:auto;
+  user-select:text;-webkit-user-select:text;min-width:0;overflow-wrap:anywhere}
+#gtd-root .k .kbody .kl{margin:0 0 2px;font-size:10.5px;font-weight:800;letter-spacing:.06em;color:#5b6b7d}
+#gtd-root .k .kbody .knote{white-space:pre-wrap;margin:0 0 9px;max-height:420px;overflow:auto}
+#gtd-root .k .kbody .kpage .pj-body{font-size:12.5px;line-height:1.65;max-height:340px;overflow:auto}
+#gtd-root .k .kbody .kpage .pj-body > :first-child{margin-top:0}
+#gtd-root .k .kbody .kmsg{margin:0;font-size:11.5px;color:#5b6b7d}
+#gtd-root .k .kbody .kfoot{margin-top:6px;text-align:right}
+#gtd-root .k .kbody .klink{border:0;background:none;padding:0;font:inherit;font-size:11.5px;font-weight:800;color:#2f6fa8;text-decoration:underline;cursor:pointer}
+body.touch #gtd-root .k .kbody{margin-left:4px;font-size:13.5px}
+body.touch #gtd-root .k .kbody .klink{min-height:40px;padding:0 6px;font-size:13px}
+#gtd-root.wsm .k .kbody{margin-left:2px}
+
+/* タスクを編集：ページの本文（読むだけ） */
+.task-editor .fr.te-pagerow{align-items:flex-start}
+.task-editor .fr.te-pagerow[hidden]{display:none}
+.task-editor .fr.te-pagerow > b{padding-top:7px}
+.task-editor .te-page{flex:1 1 auto;min-width:0;max-height:220px;overflow:auto;box-sizing:border-box;border:1px solid var(--line,#cbd7e6);border-radius:8px;padding:6px 9px;background:#f5f8fc;font-size:12.5px;line-height:1.65}
+.task-editor .te-page > :first-child{margin-top:0}
+.task-editor .te-naiyo{min-height:5.2em}

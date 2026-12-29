@@ -1,5 +1,5 @@
 /* 今日に入れるタスクを選ぶ一覧（2026-12-25）。Main のボード・GTD のページ・Setup から開く。
-   積み残し・INBOX・明日以降・連絡待ち・いつかやる を1件1行で見て、まとめて今日に入れる。
+   積み残し・INBOX・明日以降・連絡待ち・いつかやる を1件1枚のカードで見て、まとめて今日に入れる（カードにしたのは 2026-12-30）。
    入れる前に、件数と「何が変わるか」（予定日・種別）を見せる。期限は変えない。
    書き込みは1件ずつ。Worker が「今の値が、この画面の値と同じか」を確かめてから書く（Store.updateTaskChecked）。
    一部だけ失敗したら、どれが入ってどれが入らなかったかを出し、入らなかった分だけやり直せる。
@@ -286,21 +286,30 @@
       gb.setAttribute('aria-label', g[1] + (every ? 'の選びを外す' : 'を全部選ぶ')); gb.dataset.g = g[0];
       gh.appendChild(gb);
       l.appendChild(gh);
+      /* 1件1枚のカード（2026-12-30）。カードのどこを押しても選べる。名前は切らずに全部、やることは出だしの2行、下に期限などの札 */
+      var grid = h('div', 'tp-grid g-' + g[0].toLowerCase());
       rows.forEach(function (t) {
-        var r = h('label', 'tp-r' + (st.sel[t.id] ? ' on' : ''));
+        var r = h('label', 'tp-r tp-c' + (st.sel[t.id] ? ' on' : ''));
         var cb = h('input'); cb.type = 'checkbox'; cb.checked = !!st.sel[t.id];
         cb.addEventListener('change', function () { if (cb.checked) st.sel[t.id] = 1; else delete st.sel[t.id]; st.keep = t.id; draw(); });
         cb.dataset.id = t.id;
         r.appendChild(cb);
-        r.appendChild(h('span', 'n', t.name)); r.title = t.name;
-        if (t.assignee === 'AI') r.appendChild(h('span', 'ai', 'AI'));
-        if (g[0] === 'WAIT' && age(t, td) != null) r.appendChild(h('span', 'c dl ag' + (age(t, td) >= 10 ? ' old' : ''), '登録から' + age(t, td) + '日'));
-        if (t.deadline) r.appendChild(h('span', 'c dl', '期限 ' + md(String(t.deadline).slice(0, 10))));
-        /* 行には、その行だけの違いを出す（今の予定日、外れる時刻）。組で同じ変化は見出しに書いてある */
-        if (t.date && moves(t, td)) { var cs = h('span', 'c', '予定日 '); cs.appendChild(h('b', null, md(t.date) + ' → 今日')); r.appendChild(cs); }
-        if ((t.time || t.period) && moves(t, td)) r.appendChild(h('span', 'c tm', '時刻は外れます'));
-        l.appendChild(r);
+        r.appendChild(h('span', 'n', t.name));
+        var memo = String(t.naiyo || '').replace(/\s*\n\s*/g, '　').trim();
+        if (memo) r.appendChild(h('span', 'memo', memo));
+        var f = h('span', 'f');
+        var G = window.GTD, pj = G && G.pid ? G.pid(t) : null, pn = pj && G.pname ? G.pname(pj) : '';
+        if (pn) f.appendChild(h('span', 'pj', pn));
+        if (t.assignee === 'AI') f.appendChild(h('span', 'ai', 'AI'));
+        if (g[0] === 'WAIT' && age(t, td) != null) f.appendChild(h('span', 'c dl ag' + (age(t, td) >= 10 ? ' old' : ''), '登録から' + age(t, td) + '日'));
+        if (t.deadline) f.appendChild(h('span', 'c dl', '期限 ' + md(String(t.deadline).slice(0, 10))));
+        /* カードには、そのタスクだけの違いを出す（今の予定日、外れる時刻）。組で同じ変化は見出しに書いてある */
+        if (t.date && moves(t, td)) { var cs = h('span', 'c', '予定日 '); cs.appendChild(h('b', null, md(t.date) + ' → 今日')); f.appendChild(cs); }
+        if ((t.time || t.period) && moves(t, td)) f.appendChild(h('span', 'c tm', '時刻は外れます'));
+        if (f.firstChild) r.appendChild(f);
+        grid.appendChild(r);
       });
+      l.appendChild(grid);
     });
     if (!shown) l.appendChild(h('p', 'tp-none', q ? '「' + st.q + '」に合うタスクはありません' : '今日に入れられるタスクはありません'));
     l.scrollTop = top;

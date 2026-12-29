@@ -347,10 +347,36 @@
     render();
     showToast('「' + t.name + '」を ' + md(v) + ' にしました', function () { restoreTask(t, snap); });
   }
+  /* タスクの中身：やること（Notion の「タスク内容」）は全部、ページの本文は開いたときに読む（2026-12-30）。
+     本文は getProjectBody（ページの本文を HTML にする今ある口）で読む。BODY[id] = { at, html }／読み込み中は { at, wait:1 }／読めなければ { at, fail:1 } */
+  var NOTEICON = svg('<path d="M3.5 2.5h9v11h-9z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.6 5.6h4.8M5.6 8h4.8M5.6 10.4h2.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>');
+  var BODY = {}, BODY_KEEP = 120000;
+  function loadBody(id, force) {
+    var b = BODY[id];
+    if (!force && b && (b.wait || Date.now() - b.at < BODY_KEEP)) return;
+    if (typeof Store === 'undefined' || !Store.getProjectBody) return;
+    BODY[id] = { at: Date.now(), wait: 1, html: b && b.html };
+    function fin(v) { BODY[id] = v; if (S.open === id) render(); }
+    try { Store.getProjectBody(id, function (res) { fin({ at: Date.now(), html: String((res && res.html) || '') }); }, function () { fin({ at: Date.now(), fail: 1 }); }); }
+    catch (e) { fin({ at: Date.now(), fail: 1 }); }
+  }
+  function bodyHtml(t, full) {
+    var b = BODY[t.id] || { wait: 1 }, h = '';
+    if (full) h += '<div class="kl">やること</div><div class="knote">' + E(full) + '</div>';
+    var page;
+    if (b.html) page = '<div class="kl">ページの本文</div><div class="pj-body">' + b.html + '</div>';
+    else if (b.wait) page = '<p class="kmsg">ページの本文を読み込み中…</p>';
+    else if (b.fail) page = '<p class="kmsg">ページの本文は読めませんでした。<button type="button" class="klink" data-bodyretry="1">もう一度読む</button></p>';
+    else page = full ? '<p class="kmsg">ページの本文は、書いてありません。</p>' : '<p class="kmsg">やることも、ページの本文も、書いてありません。</p>';
+    return '<div class="kbody">' + h + '<div class="kpage">' + page + '</div>' +
+      '<div class="kfoot"><button type="button" class="klink" data-edit="' + E(t.id) + '">やることを書く・直す</button></div></div>';
+  }
   function card(t) {
     var c = viewCol(t), id = pid(t), pn = pname(id);
-    var memo = String(t.naiyo || '').split('\n')[0];
-    var note = ['DOING', 'REVIEW', 'WAITING'].indexOf(c) >= 0 && memo ? '<p class="memo" title="' + E(memo) + '">' + E(memo) + '</p>' : '';
+    var full = String(t.naiyo || '').trim(), memo = full.split('\n')[0];
+    var inside = S.open === t.id;   /* 開いている間は、やることを全部と、ページの本文を出す（2026-12-30） */
+    var note = !inside && ['DOING', 'REVIEW', 'WAITING'].indexOf(c) >= 0 && memo ? '<p class="memo" title="' + E(memo) + '">' + E(memo) + '</p>' : '';
+    var hasnote = full ? '<span class="hasnote" role="img" aria-label="やることが書いてあります" title="やることが書いてあります（▸ で開くと読めます）">' + NOTEICON + '</span>' : '';
     var d = t.deadline;
     var cal = d ? '<span class="cal" role="img" tabindex="0" aria-label="期限 ' + md(d) + '" data-tip="期限 ' + md(d) + '"><s>' + (+d.slice(5, 7)) + '</s><b>' + (+d.slice(8, 10)) + '</b></span>' : '';
     var st = '';
@@ -368,8 +394,8 @@
     var age = c === 'WAITING' && ageDays(t) != null ? '<span class="age' + (ageDays(t) >= 10 ? ' old' : '') + '"><i>登録から</i>' + ageDays(t) + '日</span>' : '';
     var rv = !auto && t.status === ST_REVIEW ? '<span class="aitag t-ask">確認待ち</span>' : '';
     return '<div class="k ' + (open ? 'isopen ' : 'line ') + (as === 'ask' ? 'ask ' : '') + (as === 'stop' ? 'stop' : '') + '" data-id="' + E(t.id) + '">' +
-      '<div class="r"><span class="grip" aria-hidden="true" title="つかんで動かす（上ほど優先）">⠿</span>' + dot(dk) + '<button class="nm" title="' + E(t.name) + '">' + E(t.name) + '</button>' + (a ? botFace(a.bot, a) : (asking(t) ? avatar({ ai: NAME.udemaru }) : (laneOf(t) === 'auto' ? avatar(t) : ''))) + fold(open, t.name) + '</div>' + note +
-      '<div class="m">' + aiTag(a) + rv + age + when + (t.dateEnd && t.date && t.dateEnd > t.date ? '<span class="sm">' + md(t.date) + '〜' + md(t.dateEnd) + '</span>' : '') +
+      '<div class="r"><span class="grip" aria-hidden="true" title="つかんで動かす（上ほど優先）">⠿</span>' + dot(dk) + '<button class="nm" title="' + E(t.name) + '">' + E(t.name) + '</button>' + (a ? botFace(a.bot, a) : (asking(t) ? avatar({ ai: NAME.udemaru }) : (laneOf(t) === 'auto' ? avatar(t) : ''))) + fold(open, t.name) + '</div>' + note + (inside ? bodyHtml(t, full) : '') +
+      '<div class="m">' + hasnote + aiTag(a) + rv + age + when + (t.dateEnd && t.date && t.dateEnd > t.date ? '<span class="sm">' + md(t.date) + '〜' + md(t.dateEnd) + '</span>' : '') +
       (t.mikomi ? '<span class="sm">~' + fmtMin(t.mikomi) + '</span>' : '') + (spentOf(t) > 0 ? '<span class="sm">計' + fmtMin(spentOf(t)) + '</span>' : '') + (pn ? '<span class="tag ' + pcolor(id) + '">' + E(pn) + '</span>' : '') + cal + st + (a ? days(a) : '') +
       '<span class="rt">' + (S.req === t.id ? '' : acts(t, c)) + (asking(t) || t.status === 'Done' ? '' : '<button type="button" class="mv cl" data-cal="1" aria-label="日付を変える" title="日付を変える">' + CALICON + '</button>') + (asking(t) ? '' : '<button class="mv" aria-label="ほかの列へ移す" title="ほかの列へ移す">⋯</button>') + '</span></div>' + (S.req === t.id ? acts(t, c) : '') +
       (S.menu === t.id ? moves(t) : '') + '</div>';
@@ -439,6 +465,7 @@
     var cols = NOW_COLS;
     if (cols.indexOf(S.cur) < 0) S.cur = 'TODAY';
     if (S.open && S.open.indexOf('a:') !== 0 && !byId(S.open)) S.open = null;
+    if (S.open && S.open.indexOf('a:') !== 0) loadBody(S.open);
     function lane(k, label) {
       return '<div class="row lane ' + k + '"><div class="lb">' + (k === 'focus' ? '<img src="chara/nagira-face.png" alt="自分">' : '') + '<span class="en">' + label + '</span></div>' + cols.map(function (c) {
         var cards = list(c, k).map(card).concat(k === 'auto' ? loose.filter(function (a) { return looseCol(a) === c; }).map(aiCard) : []);
@@ -669,6 +696,12 @@
       if (c('[data-anscancel]')) { S.pend = null; render(); return; }
       if (c('[data-anssend]')) { sendAnswer(); return; }
       if (c('.opts,.ansnote,.anscf')) return;
+      /* 開いたカードの中身：読むだけの場所。押してもタスクの編集は開かない（文字を選べるように）。リンクとボタンだけ動く */
+      if (c('.kbody')) {
+        if (c('[data-bodyretry]')) { loadBody(c('.k').dataset.id, true); render(); return; }
+        if ((x = c('[data-edit]'))) { openTaskEditor(x.dataset.edit); }
+        return;
+      }
       if (c('[data-pickopen]')) { if (typeof openTodayPicker === 'function') openTodayPicker(); return; }
       /* AI の行は、押すとその場で開く（質問とボタン）。開いた後は、名前を押すとタスクが開く */
       if ((x = c('.k')) && (c('[data-fold]') || (x.classList.contains('line') && x.closest('.c3col.rv, .c3col.ai')))) {

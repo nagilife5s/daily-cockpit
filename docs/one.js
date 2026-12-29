@@ -365,7 +365,7 @@
     var card = e.target.closest('.k[data-id]');
     if (!card) return;
     var grip = e.target.closest('.grip');
-    if (!grip && (e.pointerType !== 'mouse' || e.target.closest('button:not(.nm), input, a, .menu, .opts, .anscf, .reqcf'))) return;
+    if (!grip && (e.pointerType !== 'mouse' || e.target.closest('button:not(.nm), input, a, .menu, .opts, .anscf, .reqcf, .kbody'))) return;
     var r = card.getBoundingClientRect();
     d = { id: card.dataset.id, card: card, pid: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, ghost: null, to: null };
     if (grip) e.preventDefault();

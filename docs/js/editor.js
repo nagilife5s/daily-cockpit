@@ -265,6 +265,19 @@ function openTaskEditor(id) {
   naiyoIn.setAttribute('aria-label', 'やること');
   naiyoIn.placeholder = '何をするか・どうなれば終わりか・現状';
   pop.appendChild(frow('やること', naiyoIn));
+  /* やることは、書いてある分だけ欄を広げて全部見せる（前は4行で切れていた）。長いものは 16 行ぶんまで広げ、あとは欄の中で送る（2026-12-30） */
+  function growNaiyo() { naiyoIn.style.height = 'auto'; naiyoIn.style.height = Math.min(naiyoIn.scrollHeight + 2, 340) + 'px'; }
+  naiyoIn.addEventListener('input', growNaiyo);
+  /* Notion のページの本文（読むだけ）。あるときだけ出す */
+  var pageRow = frow('本文', el('div', 'te-page pj-body'));
+  pageRow.classList.add('te-pagerow'); pageRow.hidden = true;
+  pop.appendChild(pageRow);
+  if (Store.getProjectBody && !/^(new-|tmp)/.test(String(id))) {
+    try { Store.getProjectBody(id, function (res) {
+      if (pickerEl !== wrap || !res || !res.html) return;
+      pageRow.querySelector('.te-page').innerHTML = res.html; pageRow.hidden = false;
+    }, function () {}); } catch (e) {}
+  }
 
   var dt = el('span', 'te-dt');
   var dateIn = input('date', init.date, '実施予定の日付');
@@ -416,6 +429,7 @@ function openTaskEditor(id) {
   });
   document.body.appendChild(wrap);
   pickerEl = wrap;
+  growNaiyo();
   renderPj();
   var on = pjList.querySelector('.on');
   if (on) pjList.scrollTop = on.offsetTop - pjList.clientHeight / 2;

@@ -43,35 +43,35 @@
   }
 
   function card(a) {
-    var c = mk('a', 'ap-card');
+    var c = mk('a', 'dapp-card');
     c.href = a.url; c.target = '_blank'; c.rel = 'noopener noreferrer';
-    var m = mk('span', 'ap-mark', a.mark);
+    var m = mk('span', 'dapp-mark', a.mark);
     m.style.background = a.color;
     if (a.mark.length > 1) m.classList.add('sm');
     c.appendChild(m);
-    var b = mk('span', 'ap-body');
-    b.appendChild(mk('span', 'ap-name', a.name));
-    b.appendChild(mk('span', 'ap-use', a.use));
-    var t = mk('span', 'ap-tags');
-    t.appendChild(mk('span', 'ap-tag' + (a.lock ? ' lock' : ' open'), LOCK[a.lock]));
-    if (WHO[a.who]) t.appendChild(mk('span', 'ap-tag who', WHO[a.who]));
+    var b = mk('span', 'dapp-body');
+    b.appendChild(mk('span', 'dapp-name', a.name));
+    b.appendChild(mk('span', 'dapp-use', a.use));
+    var t = mk('span', 'dapp-tags');
+    t.appendChild(mk('span', 'dapp-tag' + (a.lock ? ' lock' : ' open'), LOCK[a.lock]));
+    if (WHO[a.who]) t.appendChild(mk('span', 'dapp-tag who', WHO[a.who]));
     b.appendChild(t);
     c.appendChild(b);
-    c.appendChild(mk('span', 'ap-go', '↗'));
+    c.appendChild(mk('span', 'dapp-go', '↗'));
     c.setAttribute('aria-label', a.name + '（新しいタブで開く）');
     return c;
   }
 
   function render(root) {
     root.textContent = '';
-    var head = mk('div', 'ap-head');
-    head.appendChild(mk('h2', 'ap-title', 'Apps'));
-    head.appendChild(mk('p', 'ap-lead', '押すと、新しいタブで開きます。'));
+    var head = mk('div', 'dapp-head');
+    head.appendChild(mk('h2', 'dapp-title', 'Apps'));
+    head.appendChild(mk('p', 'dapp-lead', '押すと、新しいタブで開きます。'));
     root.appendChild(head);
     DC_APPS.forEach(function (g) {
-      var s = mk('section', 'ap-sec');
-      s.appendChild(mk('h3', 'ap-group', g.group));
-      var grid = mk('div', 'ap-grid');
+      var s = mk('section', 'dapp-sec');
+      s.appendChild(mk('h3', 'dapp-group', g.group));
+      var grid = mk('div', 'dapp-grid');
       g.items.forEach(function (a) { grid.appendChild(card(a)); });
       s.appendChild(grid);
       root.appendChild(s);

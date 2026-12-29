@@ -1,4 +1,5 @@
-/* Apps：自作アプリの入口（2026-12-30）。js/apps.js が読み込む。ほかの画面の決まりは変えない */
+/* Apps：自作アプリの入口（2026-12-30）。js/apps.js が読み込む。ほかの画面の決まりは変えない。
+   名前は dapp- で始める（ap- は確認のカードが使っているので使わない。2026-12-30 に重なって、確認のカードのボタンがはみ出した） */
 #shell[data-mode="apps"] #tab-apps { display: block; }
 
 #apps-root {
@@ -8,58 +9,58 @@
   padding: 18px 20px 22px;
   max-width: 1120px;
 }
-.ap-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
-.ap-title { margin: 0; font-size: 20px; letter-spacing: .04em; color: var(--ink, #2B333C); }
-.ap-lead { margin: 0; font-size: 12.5px; color: var(--ink-3, #6F7E8A); }
+.dapp-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+.dapp-title { margin: 0; font-size: 20px; letter-spacing: .04em; color: var(--ink, #2B333C); }
+.dapp-lead { margin: 0; font-size: 12.5px; color: var(--ink-3, #6F7E8A); }
 
-.ap-sec { margin-top: 18px; }
-.ap-sec + .ap-sec { margin-top: 22px; }
-.ap-group {
+.dapp-sec { margin-top: 18px; }
+.dapp-sec + .dapp-sec { margin-top: 22px; }
+.dapp-group {
   margin: 0 0 9px; font-size: 12.5px; font-weight: 700; letter-spacing: .08em;
   color: var(--ink-2, #52616E);
   display: flex; align-items: center; gap: 10px;
 }
-.ap-group::after { content: ""; flex: 1; height: 1px; background: var(--line, #D9E3E9); }
+.dapp-group::after { content: ""; flex: 1; height: 1px; background: var(--line, #D9E3E9); }
 
-.ap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.dapp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
 
-.ap-card {
+.dapp-card {
   display: flex; align-items: center; gap: 12px;
   min-height: 76px; padding: 11px 12px;
   background: #fff; border: 1px solid var(--line, #D9E3E9); border-radius: 12px;
   color: inherit; text-decoration: none;
   transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
 }
-.ap-card:hover { transform: translateY(-2px); border-color: #9DB6CC; box-shadow: 0 6px 16px rgba(34, 51, 72, .13); }
-.ap-card:active { transform: translateY(0) scale(.985); }
-.ap-card:focus-visible { outline: 3px solid #3E86AC; outline-offset: 2px; }
+.dapp-card:hover { transform: translateY(-2px); border-color: #9DB6CC; box-shadow: 0 6px 16px rgba(34, 51, 72, .13); }
+.dapp-card:active { transform: translateY(0) scale(.985); }
+.dapp-card:focus-visible { outline: 3px solid #3E86AC; outline-offset: 2px; }
 
-.ap-mark {
+.dapp-mark {
   flex: none; width: 46px; height: 46px; border-radius: 12px;
   display: flex; align-items: center; justify-content: center;
   color: #fff; font-size: 21px; font-weight: 700; letter-spacing: 0;
   font-family: "Rajdhani", "Zen Maru Gothic", sans-serif;
 }
-.ap-mark.sm { font-size: 17px; }
+.dapp-mark.sm { font-size: 17px; }
 
-.ap-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.ap-name { font-size: 15px; font-weight: 700; color: var(--ink, #2B333C); line-height: 1.25; }
-.ap-use { font-size: 12px; color: var(--ink-2, #52616E); line-height: 1.4; }
-.ap-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
-.ap-tag { font-size: 10.5px; line-height: 1; padding: 3px 7px; border-radius: 999px; white-space: nowrap; }
-.ap-tag.lock { background: #EEF2F7; color: #465668; }
-.ap-tag.open { background: #EAF4EC; color: #2F6B45; }
-.ap-tag.who  { background: #FBF1DF; color: #7A5A17; }
+.dapp-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.dapp-name { font-size: 15px; font-weight: 700; color: var(--ink, #2B333C); line-height: 1.25; }
+.dapp-use { font-size: 12px; color: var(--ink-2, #52616E); line-height: 1.4; }
+.dapp-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.dapp-tag { font-size: 10.5px; line-height: 1; padding: 3px 7px; border-radius: 999px; white-space: nowrap; }
+.dapp-tag.lock { background: #EEF2F7; color: #465668; }
+.dapp-tag.open { background: #EAF4EC; color: #2F6B45; }
+.dapp-tag.who  { background: #FBF1DF; color: #7A5A17; }
 
-.ap-go { flex: none; font-size: 15px; color: #9AA8B5; transition: color .12s ease; }
-.ap-card:hover .ap-go { color: #3E86AC; }
+.dapp-go { flex: none; font-size: 15px; color: #9AA8B5; transition: color .12s ease; }
+.dapp-card:hover .dapp-go { color: #3E86AC; }
 
 @media (max-width: 860px) {
   #apps-root { padding: 14px 12px 18px; border-radius: 12px; }
-  .ap-grid { grid-template-columns: 1fr; gap: 8px; }
-  .ap-card { min-height: 68px; }
+  .dapp-grid { grid-template-columns: 1fr; gap: 8px; }
+  .dapp-card { min-height: 68px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ap-card, .ap-go { transition: none; }
-  .ap-card:hover { transform: none; }
+  .dapp-card, .dapp-go { transition: none; }
+  .dapp-card:hover { transform: none; }
 }

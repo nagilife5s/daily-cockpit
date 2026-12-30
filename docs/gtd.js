@@ -235,8 +235,8 @@
       '<div class="m">' + aiTag(a) + '<span class="tag p5">' + E(a.bot) + '</span>' + days(a) + '</div></div>';
   }
 
-  /* 行の先頭の印。AI：緑＝動いている、灰＝まだ、赤＝止まっている、橙＝返事して。自分：▶＝始めた、⏸＝中断 */
-  var DOT = { run: '動いている', idle: 'まだ始めていない', stop: '止まっている', ask: '返事を待っている', chk: '確認を待っている', go: '始めている', pause: '中断している', none: '' };
+  /* 行の先頭の印。AI：緑＝動いている、砂時計＝待ち、灰＝まだ、赤＝止まっている、橙＝返事して。自分：▶＝始めた、⏸＝中断 */
+  var DOT = { run: '動いている', hold: '返事などを待っていて、今は動いていない', idle: 'まだ始めていない', stop: '止まっている', ask: '返事を待っている', chk: '確認を待っている', go: '始めている', pause: '中断している', none: '' };
   function ldot(k) { return '<i class="dot d-' + k + '" aria-hidden="true"></i>'; }
   function dot(k) { return '<i class="dot d-' + k + '"' + (DOT[k] ? ' role="img" aria-label="' + DOT[k] + '" title="' + DOT[k] + '"' : ' aria-hidden="true"') + '>' + (k === 'go' ? '▶' : '') + '</i>'; }
   function fold(open, name) { var w = (name ? '「' + E(name) + '」' : '') + (open ? 'をたたむ' : 'の中身を開く'); if (!name) w = open ? 'たたむ' : '中身を開く'; return '<button type="button" class="fold" data-fold="1" aria-expanded="' + !!open + '" aria-label="' + w + '" title="' + (open ? 'たたむ' : '中身を開く') + '">' + (open ? '▾' : '▸') + '</button>'; }
@@ -268,6 +268,14 @@
   }
   /* うでまるへの「おねがい」。押したらすぐ AUTOPILOT の DOING に見せ、Mac が Orca に届けたら Notion も変わる。
      届かなければ元の場所に戻して知らせる */
+  /* 始めたタスク（In Progress）が、今は動かず待っているか（2026-12-31 しんすけさんの依頼）。
+     「現状」の行に 返事待ち・確認待ち とあるか、担当のAIがどの会話でも動いていないとき。
+     AIの今が古い（Mac が閉じているなど）ときは、書いてある言葉だけで決める */
+  function botBusy(n) { var k = botKey(n); return aiItems().some(function (a) { return a.state === 'run' && (a.bot === n || (k && botKey(a.bot) === k)); }); }
+  function waitsMe(t) {
+    var now = String(t.naiyo || '').split('\n').filter(function (l) { return /^\s*現状/.test(l); }).pop() || '';
+    return /返事待ち|確認待ち/.test(now) || (!aiStale() && !botBusy(t.ai));
+  }
   function asking(t) {
     if (!t || t.assignee === 'AI') return false;
     var k = norm(t.id), q = (AI.data && AI.data.reqs) || [];
@@ -391,7 +399,7 @@
     else if (c === 'TODAY' && t.date && lastDayOf(t) < today()) when = '<span class="when late"><i>積み残し </i>' + md(t.date) + '</span>';
     var auto = viewLane(t) === 'auto';
     var open = S.open === t.id || S.menu === t.id || S.req === t.id || (S.pend && a && a.rk && S.pend.rk === a.rk);
-    var dk = auto ? (as === 'ask' ? 'ask' : t.status === ST_REVIEW ? 'chk' : as === 'stop' || t.status === '中断' ? 'stop' : (as === 'run' || t.status === 'In Progress' || asking(t)) ? 'run' : 'idle')
+    var dk = auto ? (as === 'ask' ? 'ask' : t.status === ST_REVIEW ? 'chk' : as === 'stop' || t.status === '中断' ? 'stop' : (as === 'run' || asking(t)) ? 'run' : t.status === 'In Progress' ? (waitsMe(t) ? 'hold' : 'run') : 'idle')
                   : (t.status === 'In Progress' ? 'go' : t.status === '中断' ? 'pause' : 'none');
     var age = c === 'WAITING' && ageDays(t) != null ? '<span class="age' + (ageDays(t) >= 10 ? ' old' : '') + '"><i>登録から</i>' + ageDays(t) + '日</span>' : '';
     var rv = !auto && t.status === ST_REVIEW ? '<span class="aitag t-ask">確認待ち</span>' : '';
@@ -483,7 +491,7 @@
       var rvT = list('REVIEW', 'auto'), rvA = loose.filter(function (a) { return looseCol(a) === 'REVIEW'; });
       var aiT = list('TODAY', 'auto').concat(list('DOING', 'auto')).sort(function (x, y) { return aiRank(x) - aiRank(y) || byHand(x, y); });
       var aiA = loose.filter(function (a) { var c = looseCol(a); return c === 'DOING' || c === 'TODAY' || (c === 'WAITING' && aiSaid(a) === 'stop'); });
-      function aiRank(t) { var a = aiFor(t), st = aiSaid(a); return st === 'stop' || t.status === '中断' ? 0 : (st === 'run' || t.status === 'In Progress') ? 1 : 2; }
+      function aiRank(t) { var a = aiFor(t), st = aiSaid(a); return st === 'stop' || t.status === '中断' ? 0 : (st === 'run' || t.status === 'In Progress') ? (st !== 'run' && !asking(t) && waitsMe(t) ? 1.5 : 1) : 2; }
       var n = { me: me.length, rv: rvT.length + rvA.length, ai: aiT.length + aiA.length };
       function capped(key, cards) {
         var cap = S.more[key] ? cards.length : C3CAP, rest = cards.length - cap;
@@ -499,7 +507,7 @@
           '<div class="cell" data-col="*" data-lane="focus">' + (me.length ? me.map(card).join('') : none('今日の自分のタスクはありません')) + '</div>' + wait + '</section>',
         rv: '<section class="c3col rv' + (S.cur === 'REVIEW' ? ' cur' : '') + '"><h5 class="c3h"><span>AI：返事して・確認して</span><em>' + n.rv + '</em><small class="lg">' + ldot('ask') + '質問' + ldot('chk') + '確認して</small></h5>' +
           '<div class="cell" data-col="REVIEW" data-lane="auto">' + (n.rv ? rvT.map(card).concat(rvA.map(aiCard)).join('') : none('返事を待っているものはありません')) + '</div></section>',
-        ai: '<section class="c3col ai' + (S.cur === 'DOING' ? ' cur' : '') + '"><h5 class="c3h"><span>AI：今日の仕事</span><em>' + n.ai + '</em><small class="lg">' + ldot('run') + '動いている' + ldot('idle') + 'まだ' + ldot('stop') + '止まっている</small></h5>' +
+        ai: '<section class="c3col ai' + (S.cur === 'DOING' ? ' cur' : '') + '"><h5 class="c3h"><span>AI：今日の仕事</span><em>' + n.ai + '</em><small class="lg">' + ldot('run') + '動いている' + ldot('hold') + '待ち' + ldot('idle') + 'まだ' + ldot('stop') + '止まっている</small></h5>' +
           '<div class="cell" data-col="*" data-lane="auto">' + (n.ai ? capped('ai', aiT.map(card).concat(aiA.map(aiCard))) : none('AIの今日の仕事はありません')) + '</div></section>'
       };
       var show = S.view === 'FOCUS' ? ['me'] : S.view === 'AUTOPILOT' ? ['rv', 'ai'] : ['me', 'rv', 'ai'];

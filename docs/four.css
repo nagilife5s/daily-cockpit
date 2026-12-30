@@ -55,6 +55,8 @@ body.touch #gtd-root .c3 .k.line .go.fin{width:44px;height:40px}   /* 指で押�
 #gtd-root .dot{flex:none;display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:50%;font-style:normal;font-size:8px;line-height:1;box-sizing:border-box}
 #gtd-root .dot.d-none{visibility:hidden}
 #gtd-root .dot.d-run{background:#2f9e5b;box-shadow:0 0 0 3px rgba(47,158,91,.2)}
+/* 待ち（2026-12-31）：丸ではなく砂時計。色が見分けにくくても形で分かる */
+#gtd-root .dot.d-hold{width:14px;height:16px;margin:0 -1px;border-radius:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 16'%3E%3Cpath d='M2 1.2h10M2 14.8h10M3.2 1.5v2.2c0 2 2.6 2.9 2.6 4.3S3.2 10.300 3.200 12.300v2.200M10.800 1.500v2.200c0 2-2.600 2.900-2.600 4.300s2.600 2.300 2.600 4.300v2.200' fill='none' stroke='%236a4fa3' stroke-width='1.700' stroke-linecap='round'/%3E%3Cpath d='M4.300 14c0-1.700 1.500-2.300 2.700-3 1.200.7 2.700 1.300 2.700 3zM4.600 4.600h4.800L7 7z' fill='%236a4fa3'/%3E%3C/svg%3E") center/contain no-repeat}
 #gtd-root .dot.d-idle{background:#fff;border:2px solid #7a889c}
 #gtd-root .dot.d-stop{background:#c2413f;border-radius:3px}
 #gtd-root .dot.d-ask{background:#c9710f}

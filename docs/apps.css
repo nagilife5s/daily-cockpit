@@ -42,6 +42,8 @@
   font-family: "Rajdhani", "Zen Maru Gothic", sans-serif;
 }
 .dapp-mark.sm { font-size: 17px; }
+.dapp-mark.pic { overflow: hidden; box-shadow: 0 0 0 1px rgba(34, 51, 72, .12); }
+.dapp-mark.pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 .dapp-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .dapp-name { font-size: 15px; font-weight: 700; color: var(--ink, #2B333C); line-height: 1.25; }

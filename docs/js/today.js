@@ -432,18 +432,10 @@ function closeCarry(date, ts) {
   var dest = ask ? ask.dest : (mustPick ? null : D.work);
   function label(d) { return d === addDays(todayStr(), 1) ? '明日 ' + mdw(d) : (d === todayStr() ? '今日 ' + mdw(d) : mdw(d)); }
   function pickDate(btn, onPick) {
-    var inp = el('input', 'cl-date'); inp.type = 'date'; inp.min = addDays(todayStr(), 0);
-    inp.setAttribute('aria-label', '送り先の日');
-    btn.parentNode.appendChild(inp);
-    /* キーボードで年を打っている途中（0002年など）や、今日より前の日では動かさない */
-    inp.addEventListener('change', function () {
-      var v = inp.value;
-      if (!v || v < todayStr() || v > addDays(todayStr(), 730)) return;
-      if (inp.parentNode) inp.parentNode.removeChild(inp);
-      onPick(v);
-    });
-    inp.addEventListener('blur', function () { setTimeout(function () { if (inp.parentNode) inp.parentNode.removeChild(inp); }, 200); });
-    try { if (inp.showPicker) inp.showPicker(); else inp.focus(); } catch (e) { inp.focus(); }
+    /* 日付を選ぶ共通の部品（月曜始まり）に替えた（2026-12-31）。今日より前と、2年より先は選べない */
+    DP.open({ anchor: btn, title: '送り先の日', min: todayStr(), max: addDays(todayStr(), 730), base: addDays(todayStr(), 1),
+      quick: [['明日', addDays(todayStr(), 1)], ['来週の月曜', addDays(todayStr(), ((8 - dowOf(todayStr())) % 7) || 7)]],
+      onPick: function (v) { if (v) onPick(v); } });
   }
   var out = { bar: null, row: function () { return null; } };
   if (!rest.length) return out;

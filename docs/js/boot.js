@@ -166,7 +166,7 @@ var lastLoadAt = 0;
    入力中・ポップアップ・ドラッグ中・書き込み待ちは見送る（次の回に回す） */
 var SILENT_RELOAD_MS = 60000;
 function quietBusy() {
-  if (pickerEl || document.querySelector('.dragging, .drag-card')) return true;
+  if (pickerEl || (window.DP && DP.isOpen()) || document.querySelector('.dragging, .drag-card')) return true;
   var a = document.activeElement;
   if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return true;
   if ($all('.quickadd input').some(function (i) { return i.value; })) return true;   /* 入力途中のタスク名を消さない */
@@ -346,8 +346,10 @@ $('#pc-next').addEventListener('click', function () { moveDay(1); });
 $('#pc-today').addEventListener('click', goToToday);
 $('#pc-cal-btn').innerHTML = ICON_CAL;
 /* カレンダーから任意の日へ（2026-09-09）。週をまたぐ日でも goToDate が週ごと連れて行く */
-$('#pc-date').addEventListener('change', function () {
-  if (this.value) goToDate(this.value);
+/* 日付を選ぶ共通の部品（月曜始まり）に替えた（2026-12-31） */
+$('#pc-date').addEventListener('click', function () {
+  var b = this;
+  DP.open({ anchor: b, align: 'right', value: b.value || '', title: '見る日', onPick: function (v) { if (v) goToDate(v); } });
 });
 
 /* Day／Week／学校全体トグル（PC・SP 共通ハンドラ。2026-09-09、2026-09-18 に3択へ）。

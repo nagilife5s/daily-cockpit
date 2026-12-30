@@ -88,6 +88,8 @@ dcApplyLook();
 <link rel="stylesheet" href="three.css?v=20261224z3">
 <link rel="stylesheet" href="four.css?v=20261225c3">
 <link rel="stylesheet" href="five.css?v=20261230k1">
+<link rel="stylesheet" href="datepick.css?v=20261231c1">
+<link rel="stylesheet" href="six.css?v=20261231c1">
 </head>
 <body>
 <div id="app">
@@ -99,7 +101,7 @@ dcApplyLook();
       <button role="tab" data-mode="gtd"     data-icon="project" aria-selected="false" aria-controls="tab-gtd"><span class="tl">GTD</span><img class="tface" src="chara/gt.jpg" alt="" title="ジーティーくん" width="24" height="24"><span class="tbadge" id="check-badge" hidden></span></button>
       <button role="tab" data-mode="today"   data-icon="tick"    aria-selected="false" aria-controls="tab-today"><span class="tl">Day</span><img class="tface" src="chara/kodama.jpg" alt="" title="こだまさん" width="24" height="24"></button>
       <button role="tab" data-mode="science" data-icon="beaker"  aria-selected="false" aria-controls="tab-science"><span class="tl">Science</span><img class="tface" src="chara/labo.jpg" alt="" title="ラボくん" width="24" height="24"></button>
-      <button role="tab" data-mode="month"   data-icon="month"   aria-selected="false" aria-controls="tab-month"><span class="tl">Month</span><img class="tface" src="chara/koyomi.jpg" alt="" title="こよみさん" width="24" height="24"></button>
+      <button role="tab" data-mode="month"   data-icon="month"   aria-selected="false" aria-controls="tab-month"><span class="tl">カレンダー</span><img class="tface" src="chara/koyomi.jpg" alt="" title="こよみさん" width="24" height="24"></button>
       <button role="tab" data-mode="often"   data-icon="often"   aria-selected="false" aria-controls="tab-often"><span class="tl">Docs</span><img class="tface" src="chara/post.jpg" alt="" title="ポストちゃん" width="24" height="24"></button>
     </nav>
     <span class="weeknav headdaynav">
@@ -108,7 +110,7 @@ dcApplyLook();
       <button class="arrow" id="pc-next" aria-label="次の日">›</button>
       <span class="calwrap">
         <span class="act cal" id="pc-cal-btn" title="カレンダーから日付を選ぶ"></span>
-        <input type="date" class="dinp" id="pc-date" aria-label="カレンダーから日付を選ぶ" title="押すとカレンダーから日付を選べます">
+        <button type="button" class="dinp" id="pc-date" aria-haspopup="dialog" aria-label="カレンダーから日付を選ぶ" title="押すとカレンダーから日付を選べます"></button>
       </span>
       <button id="pc-today" class="thisweek">今日</button>
     </span>
@@ -378,7 +380,7 @@ dcApplyLook();
 </div>
 
 <script src="api.js?v=20261224r"></script>
-<script src="gtd.js?v=20261230k1"></script>
+<script src="gtd.js?v=20261231c1"></script>
 <script src="pick.js?v=20261230k1"></script>
 <script src="js/core.js?v=20261222s"></script>
 <script src="js/date.js?v=20261222s"></script>
@@ -388,20 +390,21 @@ dcApplyLook();
 <script src="js/model.js?v=20261224x2"></script>
 <script src="js/timeline.js?v=20261222s"></script>
 <script src="js/grid.js?v=20261222s"></script>
-<script src="js/tasks.js?v=20261224z3"></script>
-<script src="js/today.js?v=20261225c2"></script>
+<script src="js/tasks.js?v=20261231c1"></script>
+<script src="js/today.js?v=20261231c1"></script>
 <script src="js/panes.js?v=20261222s"></script>
-<script src="js/picker.js?v=20261223s"></script>
+<script src="js/picker.js?v=20261231c1"></script>
 <script src="js/projects.js?v=20261224x2"></script>
 <script src="js/caldays.js?v=20261223s"></script>
 <script src="js/gantt.js?v=20261225c2"></script>
 <script src="js/month.js?v=20261224z3"></script>
-<script src="js/editor.js?v=20261230k1"></script>
+<script src="datepick.js?v=20261231c1"></script>
+<script src="js/editor.js?v=20261231c1"></script>
 <script src="js/docs.js?v=20261222s"></script>
 <script src="js/science.js?v=20261224z3"></script>
 <script src="js/check.js?v=20261224x2"></script>
 <script src="js/journal.js?v=20261224z3"></script>
-<script src="js/boot.js?v=20261224z3"></script>
+<script src="js/boot.js?v=20261231c1"></script>
 <script src="js/settings.js?v=20261222s"></script>
 <script src="one.js?v=20261230k1"></script>
 <script src="js/start.js?v=20261222s"></script>

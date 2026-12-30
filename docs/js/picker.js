@@ -86,6 +86,7 @@ function closeTaskPicker() {
   document.removeEventListener('pointerdown', pickerOutside, true);
 }
 function pickerOutside(e) {
+  if (e.target && e.target.closest && e.target.closest('.dp-pop, .dp-veil')) return;   /* 日付を選ぶ板の上の押しでは閉じない（2026-12-31） */
   if (pickerEl && !pickerEl.contains(e.target)) closeTaskPicker();
 }
 var pickerLane = null;   /* Day の「自分／AI」レーンから開いたときの行き先（2026-10-23） */
@@ -184,7 +185,7 @@ function openTaskPicker(day, p, x, y, min) {
 }
 
 document.addEventListener('keydown', function (e) {
-  if (e.key === 'Escape') { if (e.isComposing || e.keyCode === 229) return; closeTaskPicker(); hideToast(); return; }
+  if (e.key === 'Escape') { if (e.isComposing || e.keyCode === 229) return; if (pickerEl && pickerEl.teGuard && pickerEl.teGuard()) return; closeTaskPicker(); hideToast(); return; }
   /* role=button を付けた div（空きコマ・授業カード・月セル・空き校時行）は Enter/Space で押せる */
   if ((e.key === 'Enter' || e.key === ' ') && document.activeElement &&
       document.activeElement.getAttribute('role') === 'button' && document.activeElement.tagName !== 'BUTTON') {

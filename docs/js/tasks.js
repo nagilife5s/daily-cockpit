@@ -419,7 +419,7 @@ function showToast(msg, undoFn) {
 /* 1分ごと: 進行中の経過表示と現在地マーカーを更新。ドラッグ中・ピッカー/フォームを開いている間・
    Docs タブ（検索語が消える）では触らない */
 setInterval(function () {
-  if (pickerEl || document.querySelector('.dragging, .drag-card')) return;
+  if (pickerEl || (window.DP && DP.isOpen()) || document.querySelector('.dragging, .drag-card')) return;
   if (state.mode === 'often' || state.mode === 'science' || state.mode === 'gtd' || state.loading) return;   /* GTD: 開いたカードの入力を消さない */
   /* 入力途中のタスク名を描き直しで消さない（2026-09-15） */
   if ($all('.quickadd input').some(function (i) { return i.value || i === document.activeElement; })) return;
@@ -592,13 +592,17 @@ function taskItem(task, opts) {
   var db = el('span', 'act cal');
   db.innerHTML = ICON_CAL;
   db.title = '別の日に動かす';
-  var di = document.createElement('input');
-  di.type = 'date';
+  /* 日付を選ぶ共通の部品（月曜始まり）に替えた（2026-12-31）。ボタンの上に透明のボタンをかぶせる形はそのまま */
+  var di = document.createElement('button');
+  di.type = 'button';
   di.className = 'dinp';
-  di.value = task.date || '';
   di.setAttribute('aria-label', '別の日に動かす');
-  di.addEventListener('change', function () {
-    setTaskDate(task, di.value || null);
+  di.setAttribute('aria-haspopup', 'dialog');
+  di.addEventListener('click', function () {
+    var cur = liveTask(task) || task, mk = {};
+    if (cur.deadline) mk[String(cur.deadline).slice(0, 10)] = 'due';
+    DP.open({ anchor: di, align: 'right', value: cur.date || '', title: '実施予定', name: cur.name, marks: mk, clear: !!cur.date, clearLabel: '日付なし',
+      onPick: function (v) { if ((v || null) !== (cur.date || null)) setTaskDate(liveTask(task) || task, v || null); } });
   });
   calWrap.appendChild(db);
   calWrap.appendChild(di);

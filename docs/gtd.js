@@ -330,11 +330,13 @@
   }
   function openCal(id, btn) {
     var t = byId(id); if (!t) return;
-    var big = document.body.classList.contains('touch'), base = t.date || today(), r = btn.getBoundingClientRect(), W = big ? 300 : 240, H = big ? 420 : 300;
-    S.menu = null;
-    S.cal = { id: id, y: +base.slice(0, 4), m: +base.slice(5, 7) - 1,
-              x: Math.max(8, Math.min(r.right - W, window.innerWidth - W - 8)), y2: Math.max(8, Math.min(r.bottom + 4, window.innerHeight - H - 8)) };
-    render();
+    /* 日付を選ぶ共通の部品に替えた（2026-12-31）。描き直しでボタンが入れかわるので、場所だけ覚えて渡す */
+    var r = btn.getBoundingClientRect(), mk = {};
+    if (S.menu) { S.menu = null; render(); }
+    if (t.deadline) mk[String(t.deadline).slice(0, 10)] = 'due';
+    DP.open({ anchor: { getBoundingClientRect: function () { return r; }, setAttribute: function () {}, focus: function () { var R0 = root(), b = R0 && R0.querySelector('.k[data-id="' + String(id).replace(/"/g, '') + '"] [data-cal]'); if (b && b.getClientRects().length) b.focus({ preventScroll: true }); } },
+      align: 'right', value: t.date || '', title: '実施予定', name: t.name, marks: mk, note: t.deadline ? '変わるのは実施予定だけです。期限はそのままです。' : '',
+      onPick: function (v) { if (v) setDate(id, v); } });
   }
   function setDate(id, v) {
     var t = byId(id); S.cal = null;
@@ -721,7 +723,7 @@
   }
 
   /* 開いている間は1分おきに読み直す */
-  setInterval(function () { if (typeof state !== 'undefined' && onScreen() && !document.hidden && !drag) { loadAi(true); if (typeof IS_GAS !== 'undefined' && !IS_GAS && !S.pick && !S.menu && !S.req && !S.cal) render(); } }, 30000);
+  setInterval(function () { if (typeof state !== 'undefined' && onScreen() && !document.hidden && !drag) { loadAi(true); if (typeof IS_GAS !== 'undefined' && !IS_GAS && !S.pick && !S.menu && !S.req && !S.cal && !(window.DP && DP.isOpen())) render(); } }, 30000);
 
   /* 返事を送ったあとは、しばらく15秒おきに読み直す（届いたことを早く見せる） */
   setInterval(function () { if (Date.now() < AI.fast && typeof state !== 'undefined' && onScreen() && !document.hidden && typeof IS_GAS !== 'undefined' && IS_GAS) loadAi(true); }, 15000);

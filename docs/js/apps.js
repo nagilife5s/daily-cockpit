@@ -26,7 +26,7 @@
       { name: 'バレーボールボード', use: '部活の形（フォーメーション）のボード', url: 'https://nagilife5s.github.io/volleyball/', lock: '', who: 'class', mark: 'V', color: '#3E86AC' }
     ] },
     { group: 'しくみ', items: [
-      { name: '全体像', use: 'うでまるとチームの全体像の図', url: 'https://zentai-map.nagi-life-5s.workers.dev/', lock: 'key', who: 'me', mark: '全', color: '#223348' },
+      { name: '全体像', use: 'うでまるとチームの全体像の図', url: 'https://cockpit.nagi-life-5s.workers.dev/zentai/', lock: 'key', who: 'me', mark: '全', color: '#223348' },
       { name: 'データの実体', use: '日誌の保存先と控えの様子', url: 'https://cockpit.nagi-life-5s.workers.dev/data', lock: 'key', who: 'me', mark: 'D', color: '#52616E' }
     ] }
   ];

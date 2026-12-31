@@ -279,7 +279,7 @@ $('#tabs').addEventListener('click', function (e) {
     state.todayView = 'journal'; state.jrMonths = {}; state.jrDays = {}; state.jrDay = null; state.jrUntil = null; state.jrQuery = '';   /* 入るたび取り直す */
   }
   if (state.mode === 'project') { state.projects = null; state.projectBodies = {}; state.projectDetail = {}; state.pjAddOpen = false; }  /* タブに入るたび Notion から取り直す */
-  if (state.mode === 'month') { state.months = {}; state.monthYm = null; state.monthSel = null; state.monthWeek = null; }   /* 〃（今月に戻す） */
+  if (state.mode === 'month') { state.months = {}; state.monthYm = null; state.monthSel = null; state.monthWeek = null; state.calDay = null; state.calYear = null; if (window.CAL) CAL.sc = null; }   /* 〃（今月に戻す） */
   if (state.mode === 'check') loadChecks(true);   /* タブに入るたび取り直す（2026-11-11） */
   if (state.mode === 'often') { state.docsHome = null; state.docResults = null; state.docQuery = ''; state.docOpenId = null; state.docKinds = {}; state.docKindOpen = null; state.docBodies = {}; }  /* 〃 */
   if (state.mode === 'science') { state.science = null; state.sciError = ''; state.sciDetail = {}; state.sciLessons = null; state.sciNowKey = undefined; state.sciLessonsError = ''; state.sciSel = null; }  /* 〃 */

@@ -301,3 +301,6 @@ body.g-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 /* TODAY の右の数字：何の数か分かるように、名前と「件」を付ける（2026-12-24） */
 .g-tsum{font-size:12px;font-weight:700;white-space:nowrap}
 .g-tn{font-size:11.5px;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* カレンダーは共通の部品（datepick.js）で開く（2026-12-31） */
+.g-calbtn{display:inline-flex;align-items:center;gap:6px;align-self:flex-start}

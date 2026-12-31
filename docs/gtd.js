@@ -396,7 +396,7 @@
     if (asking(t)) note = '<div class="ansnote">うでまるにお願いしています…（届くまで少しかかります）</div>';
     var when = '';
     if (t.status !== 'Done' && t.date && isPlaced(t)) { var pp = t.period || periodAtMin(taskMin(t)); when = '<span class="when" title="時間に置いてあります">' + (t.date === today() ? '' : md(t.date) + ' ') + (pp ? '①②③④⑤⑥'.charAt(pp - 1) : '') + minToHm(taskMin(t)) + '</span>'; }
-    else if (c === 'TODAY' && t.date && lastDayOf(t) < today()) when = '<span class="when late"><i>積み残し </i>' + md(t.date) + '</span>';
+    else if (c === 'TODAY' && t.date && lastDayOf(t) < today()) when = LATE.kindOf(t, today()) === 'over' ? '<span class="when late" title="やる日 ' + md(t.date) + ' が過ぎています（期限切れに数えています）"><i>やる日 </i>' + md(t.date) + '</span>' : '<span class="when late"><i>積み残し </i>' + md(t.date) + '</span>';   /* 積み残しの印は late.js と同じ数え方 */
     var auto = viewLane(t) === 'auto';
     var open = S.open === t.id || S.menu === t.id || S.req === t.id || (S.pend && a && a.rk && S.pend.rk === a.rk);
     var dk = auto ? (as === 'ask' ? 'ask' : t.status === ST_REVIEW ? 'chk' : as === 'stop' || t.status === '中断' ? 'stop' : (as === 'run' || asking(t)) ? 'run' : t.status === 'In Progress' ? (waitsMe(t) ? 'hold' : 'run') : 'idle')
@@ -560,7 +560,7 @@
       }).join('') + '</ul></details>' : '') + '</div>' +
       '<div class="pane"><div class="sh"><h4 class="en">TASK</h4><button type="button" class="addbtn" data-add="1" aria-label="タスクを追加" title="タスクを追加" aria-expanded="' + R.classList.contains('adding') + '">＋</button><button type="button" class="pickbtn" data-pickopen="1">今日に入れるタスクを選ぶ</button><span class="ln"></span>' +
       (state.selectedDate && state.selectedDate !== dayT() ? '<span class="isnow">ボードは今日の分</span>' : '') +
-      (od ? '<button type="button" class="carry" data-carry="1">積み残し ' + od + '件<i> → 選んで今日へ</i></button>' : '') + seg(['ALL', 'FOCUS', 'AUTOPILOT'], 'view', S.view) + '</div>' +
+      '<span class="late-chips gtd-late"></span>' + seg(['ALL', 'FOCUS', 'AUTOPILOT'], 'view', S.view) + '</div>' +
       '<div class="addslot"></div>' +
       (loading ? '<p class="gload">読み込んでいます…</p>' : '') +
       c3() + drawer() + '</div>';
@@ -581,6 +581,7 @@
       if (fkind) fk = { kind: fkind, id: fc ? fc.dataset.id : null, ak: fc ? fc.dataset.ak : null, col: fa.dataset.moreCol || null };
     }
     main.innerHTML = html;
+    if (window.LATE) LATE.fill(main);   /* 期限切れ・積み残しの札（late.js の同じ数） */
     if (fk) {
       var cards = [].filter.call(main.querySelectorAll('.k'), function (k) { return (fk.id && k.dataset.id === fk.id) || (fk.ak && k.dataset.ak === fk.ak); });
       var ft = cards.length ? cards[0].querySelector('.' + fk.kind) : (fk.id || fk.ak ? null : main.querySelector('.' + fk.kind + (fk.col ? '[data-more-col="' + fk.col + '"]' : '')));

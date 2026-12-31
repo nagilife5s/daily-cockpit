@@ -3,7 +3,7 @@
    ・パソコンと iPad は押した所のそばに小さく出る。iPhone の幅では下から出る板。
    ・キーボード：矢印で日、PageUp/PageDown で月、Enter で決める、Esc でやめる、T で今日。
    使い方：
-     DP.open({ anchor, value, title, onPick, clear, min, max, marks, range, note })   カレンダーを出す
+     DP.open({ anchor, value, title, onPick, clear, min, max, marks, range, note, lines })   カレンダーを出す
      DP.field({ value, label, clear, placeholder, icon, ctx })                        入力欄（押すとカレンダー）。el.value と change が使える
      DP.timeField({ value, label })                                                   時刻の欄（押すと時刻を選ぶ板）
      DP.close()
@@ -181,6 +181,7 @@
     var first = c.ym + '-01', start = add(first, -((dow(first) + 6) % 7));
     var marks = Object.assign({}, o.marks || {}), rg = o.range && valid(o.range[0]) && valid(o.range[1]) && o.range[0] <= o.range[1] ? o.range : null;
     if (sel && (!o.self || marks[sel] === o.self)) delete marks[sel];
+    var lines = o.lines || {};   /* lines = { 'YYYY-MM-DD': 'load' | 'over' }。日の下の線（タイムラインの混み具合。太い線ははみ出し） */
     for (var i = 0; i < 42; i++) (function (d, col) {
       var out = d.slice(0, 7) !== c.ym, hol = holiday(d);
       var cls = 'dp-d' + (out ? ' out' : '') + (col === 5 ? ' sat' : '') + (col === 6 || hol ? ' sun' : '') + (d === t ? ' today' : '') + (d === sel ? ' on' : '');
@@ -189,6 +190,7 @@
       var b = btn(cls, null, fmt(d) + (d === t ? ' 今日' : '') + (hol ? ' ' + hol : '') + (marks[d] === 'due' ? ' 期限' : marks[d] === 'do' ? ' 実施予定' : '') + (d === sel ? ' 選んでいます' : ''));
       b.appendChild(h('span', null, String(parts(d)[2])));
       if (marks[d]) b.appendChild(h('i', 'dp-mk'));
+      if (lines[d]) { b.classList.add('ln-' + lines[d]); b.appendChild(h('u', 'dp-ln')); b.setAttribute('aria-label', b.getAttribute('aria-label') + (lines[d] === 'over' ? ' タスクがはみ出す日' : ' タスクのある日')); }
       b.dataset.d = d; b.tabIndex = d === c.focus ? 0 : -1;
       if (hol) b.title = hol;
       if (!allowed(d)) b.disabled = true;
@@ -206,11 +208,12 @@
     r.appendChild(grid);
     /* 印の説明と、ひとこと */
     var keys = Object.keys(marks).filter(function (k) { return k >= start && k <= add(start, 41); }).map(function (k) { return marks[k]; });
-    if (keys.length || rg || o.note) {
+    if (keys.length || rg || o.note || o.lines) {
       var foot = h('div', 'dp-foot');
       if (keys.indexOf('do') >= 0) { var a = h('span', 'dp-lg do'); a.appendChild(h('i')); a.appendChild(document.createTextNode('実施予定')); foot.appendChild(a); }
       if (rg) { var g = h('span', 'dp-lg in'); g.appendChild(h('i')); g.appendChild(document.createTextNode('期間')); foot.appendChild(g); }
       if (keys.indexOf('due') >= 0) { var e2 = h('span', 'dp-lg due'); e2.appendChild(h('i')); e2.appendChild(document.createTextNode('期限')); foot.appendChild(e2); }
+      if (o.lines) { var l1 = h('span', 'dp-lg ln'); l1.appendChild(h('i')); l1.appendChild(document.createTextNode('自分のタスクがある日')); foot.appendChild(l1); var l2 = h('span', 'dp-lg ln over'); l2.appendChild(h('i')); l2.appendChild(document.createTextNode('はみ出し')); foot.appendChild(l2); }
       if (o.note) foot.appendChild(h('span', 'dp-note', o.note));
       r.appendChild(foot);
     }

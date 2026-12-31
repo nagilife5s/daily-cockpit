@@ -1,0 +1,85 @@
+/* 期限切れ・今日まで・積み残しの札と、その場で開く一覧（late.js。2026-12-31） */
+.late-chips{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.late-chips[hidden]{display:none}
+.late-chip{--lc:#b3243c;--lb:#fff1f3;--ll:#e7b3bd;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 9px 0 8px;border:1px solid var(--ll);border-radius:8px;background:var(--lb);color:var(--lc);font:inherit;font-size:12px;font-weight:700;line-height:1;cursor:pointer;white-space:nowrap;width:auto;min-width:0;box-shadow:none}
+.late-chip svg{width:13px;height:13px;flex:none}
+.late-chip b{font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;background:var(--lc);color:#fff;border-radius:999px;min-width:18px;height:18px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}
+.late-chip.k-due{--lc:#8a5a00;--lb:#fff7e3;--ll:#e6cf96}
+.late-chip.k-carry{--lc:#3d5674;--lb:#eef3fa;--ll:#c3d1e3}
+.late-chip:hover{filter:brightness(.97)}
+.late-chip:focus-visible,.late-tab:focus-visible,.late-pop button:focus-visible{outline:2px solid #2f6fb0;outline-offset:2px}
+.late-none{font-size:12px;color:#6b7a8c}
+body.touch .late-chip{height:36px;font-size:13px}
+
+.late-veil{position:fixed;inset:0;z-index:90;background:rgba(20,26,32,.12)}
+.late-pop{position:fixed;z-index:91;box-sizing:border-box;display:flex;flex-direction:column;min-height:0;max-height:calc(100vh - 24px);background:#fcfdff;color:#1c2733;border:1px solid #cbd7e6;border-radius:14px;box-shadow:0 24px 60px -18px rgba(24,38,58,.55);padding:12px 14px 10px;font-size:13px;animation:lateIn .14s ease-out}
+@keyframes lateIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.late-pop{animation:none}}
+.late-pop.sheet{left:0;right:0;bottom:0;top:auto;width:auto;max-height:86vh;max-height:86dvh;border-radius:18px 18px 0 0;border-width:1px 0 0;padding:12px 12px calc(10px + env(safe-area-inset-bottom));animation-name:lateUp}
+@keyframes lateUp{from{transform:translateY(24px);opacity:.4}to{transform:none;opacity:1}}
+.late-pop.sheet::before{content:'';display:block;width:38px;height:4px;border-radius:2px;background:#c8d2e0;margin:-4px auto 8px}
+.late-pop button{font:inherit;cursor:pointer;width:auto;min-width:0;box-shadow:none}
+.late-head{display:flex;align-items:center;gap:8px;flex:none}
+.late-tabs{display:flex;gap:4px;flex:1 1 auto;min-width:0;background:#e9eef6;border-radius:10px;padding:3px}
+.late-tab{flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:32px;padding:0 6px;border:0;border-radius:8px;background:none;color:#4a5b6e;font-size:12.5px;font-weight:700;white-space:nowrap}
+.late-tab svg{width:13px;height:13px;flex:none}
+.late-tab b{font-variant-numeric:tabular-nums;font-size:12px;background:#cfd8e5;color:#33455a;border-radius:999px;min-width:18px;height:18px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}
+.late-tab[aria-selected="true"]{background:#fff;color:#1c2733;box-shadow:0 1px 3px rgba(34,51,72,.22)}
+.late-tab.over[aria-selected="true"] b{background:#b3243c;color:#fff}
+.late-tab.due[aria-selected="true"] b{background:#a56d00;color:#fff}
+.late-tab.carry[aria-selected="true"] b{background:#3d5674;color:#fff}
+.late-x{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:none;color:#5b6b7d;display:inline-grid;place-items:center}
+.late-x svg{width:15px;height:15px}
+.late-x:hover{background:#e9eef6}
+.late-hint{flex:none;margin:8px 2px 6px;font-size:11.5px;color:#5b6b7d}
+.late-empty{margin:18px 4px 14px;text-align:center;color:#5b6b7d}
+.late-bar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border-radius:9px;background:#f1f5fa;border:1px solid transparent}
+.late-bar.on{background:#e8f1fb;border-color:#b9cfe8}
+.late-all{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:#33455a;cursor:pointer;white-space:nowrap}
+.late-pop input[type=checkbox]{width:17px;height:17px;margin:0;flex:none;accent-color:#2f6fb0;cursor:pointer}
+.late-list{flex:1 1 auto;min-height:60px;overflow:auto;overscroll-behavior:contain;margin:6px -4px 0;padding:0 4px;-webkit-overflow-scrolling:touch}
+.late-row{display:flex;align-items:flex-start;gap:9px;padding:9px 6px;border-top:1px solid #e3e9f1}
+.late-row:first-child{border-top:0}
+.late-row.sel{background:#f2f7fd}
+.late-row>input{margin-top:3px}
+.late-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}
+.late-name{align-self:flex-start;max-width:100%;border:0;background:none;padding:0;text-align:left;font-size:13.5px;font-weight:700;color:#1c2733;line-height:1.4;overflow-wrap:anywhere}
+.late-name:hover{text-decoration:underline}
+.late-meta{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:11.5px;color:#5b6b7d}
+.late-meta .lm{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.late-meta svg{width:11px;height:11px;flex:none}
+.late-meta .lm.dl.over{color:#b3243c;font-weight:700}
+.late-meta .lm.old{color:#3d5674;font-weight:700}
+.late-meta .lm.ai{border:1px solid #c9b8e6;color:#5a3d99;border-radius:4px;padding:0 4px;font-weight:700;font-size:10.5px}
+.late-meta .lh{display:inline-flex;align-items:center;gap:3px;border-radius:999px;padding:1px 8px;font-weight:700;white-space:nowrap}
+.late-meta .lh.ok{background:#e4f4ea;color:#1d6b3c}
+.late-meta .lh.no{background:#fdeaea;color:#a52a41}
+.late-acts{display:flex;flex-wrap:wrap;gap:5px}
+.late-row .late-acts{margin-top:2px}
+.la{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border:1px solid #cbd7e6;border-radius:7px;background:#fff;color:#223348;font-size:12px;font-weight:700;white-space:nowrap}
+.la svg{width:12px;height:12px;flex:none}
+.la:hover{background:#eef3fa}
+.la.done{border-color:#9fcfb0;background:#eaf7ef;color:#1d6b3c}
+.la.done:hover{background:#dcf1e4}
+.la.dl{border-style:dashed;color:#a52a41;border-color:#e0a3ae}
+.late-more{display:none;flex:none;height:30px;padding:0 10px;border:1px solid #cbd7e6;border-radius:7px;background:#fff;color:#33455a;font-size:12px;font-weight:700}
+.late-foot{flex:none;margin:8px 2px 0;font-size:11px;color:#6b7a8c;line-height:1.5}
+body.touch .la{height:36px;padding:0 12px;font-size:13px}
+body.touch .late-tab{height:38px}
+@media (max-width:700px){
+  .late-row .late-acts{display:none}
+  .late-row.open .late-acts{display:flex}
+  .late-more{display:inline-flex;align-items:center}
+  .late-row.open .late-more{background:#e8f1fb;border-color:#b9cfe8}
+  .late-tab span{font-size:12px}
+  .late-tab svg{display:none}
+  .late-bar .late-acts{width:100%}
+}
+/* ボード（GTD）の見出しの中。せまい画面は、前の「積み残し」のボタンと同じ場所（選ぶボタンの横）に、絵と数だけで置く */
+#gtd-root .late-chips{flex-wrap:nowrap}
+@media (max-width:900px){
+  #gtd-root .sh:has(.pickbtn) .late-chips{order:10;flex:none;gap:4px}
+  #gtd-root .late-chip,body.touch #gtd-root .late-chip{height:40px;padding:0 7px 0 6px;gap:3px}
+  #gtd-root .late-chip span{display:none}
+  #gtd-root .late-chip b{min-width:17px;height:17px;font-size:11.5px;padding:0 4px}
+}

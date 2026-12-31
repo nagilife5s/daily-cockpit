@@ -419,7 +419,7 @@ function showToast(msg, undoFn) {
 /* 1分ごと: 進行中の経過表示と現在地マーカーを更新。ドラッグ中・ピッカー/フォームを開いている間・
    Docs タブ（検索語が消える）では触らない */
 setInterval(function () {
-  if (pickerEl || (window.DP && DP.isOpen()) || document.querySelector('.dragging, .drag-card')) return;
+  if (pickerEl || (window.DP && DP.isOpen()) || (window.LATE && LATE.isOpen()) || document.querySelector('.dragging, .drag-card')) return;
   if (state.mode === 'often' || state.mode === 'science' || state.mode === 'gtd' || state.loading) return;   /* GTD: 開いたカードの入力を消さない */
   /* 入力途中のタスク名を描き直しで消さない（2026-09-15） */
   if ($all('.quickadd input').some(function (i) { return i.value || i === document.activeElement; })) return;
@@ -820,7 +820,7 @@ document.addEventListener('pointerdown', function (e) {
 
 function overdueTasks() {
   var td = todayStr();
-  return DUMMY_TASKS.filter(function (t) { return isOpen(t) && t.date && lastDayOf(t) < td; });
+  return DUMMY_TASKS.filter(function (t) { return isOpen(t) && t.kind !== '🗑ゴミ箱' && t.date && lastDayOf(t) < td; });
 }
 
 /* --- 週タブの「今日のタスク」欄。pane スコープ --- */
@@ -832,16 +832,11 @@ function renderDayTasks(pane, date) {
      積み残しアラート（gtd-adjust-today の入口）。積み残しは曜日に関係なく見せる */
   var today = resolveToday();
   if (date === today.date) {
-    var od = overdueTasks();
-    if (od.length) {
-      var al = el('div', 'carry-alert');
-      var msg = el('span');
-      msg.appendChild(el('b', null, '積み残し ' + od.length + '件'));
-      msg.appendChild(document.createTextNode(' があります'));
-      al.appendChild(msg);
-      var go = el('button', null, '選んで今日へ →');      /* Setup はなくした（2026-12-31）。積み残しは選ぶ一覧の先頭に出る */
-      go.addEventListener('click', function () { if (typeof openTodayPicker === 'function') openTodayPicker(); });
-      al.appendChild(go);
+    /* 期限切れ・今日まで・積み残しの札（late.js の同じ数。押すとその場で一覧。2026-12-31） */
+    var lg = LATE.get();
+    if (lg.over.length + lg.due.length + lg.carry.length) {
+      var al = el('div', 'carry-alert late-alert');
+      al.appendChild(LATE.chips());
       wrap.appendChild(al);
     }
   }

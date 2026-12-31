@@ -42,6 +42,7 @@ var Gantt = (function () {
   }
   var svg = function (p, cls) { return h('span', { class: 'gi ' + (cls || ''), 'aria-hidden': 'true', html: '<svg viewBox="0 0 16 16">' + p + '</svg>' }); };
   var I = {
+    cal: '<rect x="2.3" y="3.3" width="11.4" height="10.2" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.5 6.6h11M5.3 1.9v2.6M10.7 1.9v2.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
     flag: '<path d="M4 1.5v13" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M4.6 2.2h8.6l-2.4 3 2.4 3H4.6z" fill="currentColor"/>',
     ev: '<path d="M8 1.6 14.4 8 8 14.4 1.6 8z" fill="none" stroke="currentColor" stroke-width="2"/>',
     moon: '<path d="M10.5 1.8a6.4 6.4 0 1 0 3.9 10.1A5.6 5.6 0 0 1 10.500 1.8z" fill="currentColor"/>',
@@ -97,7 +98,7 @@ var Gantt = (function () {
       var s = D.parse(t.date);
       return { id: t.id, name: t.name, p: (t.projectIds || []).filter(function (x) { return P[x]; })[0] || null,
         other: !!(t.projectIds || []).length, s: s, e: s == null ? null : Math.max(s, D.parse(t.dateEnd) || s), due: D.parse(t.deadline),
-        done: t.status === 'Done', doing: t.status === 'In Progress', ai: t.assignee === 'AI', time: t.time, what: t.naiyo || '' };
+        done: t.status === 'Done', doing: t.status === 'In Progress', ai: t.assignee === 'AI', lk: LATE.kindOf(t, todayStr()), time: t.time, what: t.naiyo || '' };
     }).filter(function (t) { return t.p || !t.other; });   /* 終わったプロジェクトのタスクは出さない */
     var T = {}; tasks.forEach(function (t) { T[t.id] = t; });
 
@@ -129,9 +130,10 @@ var Gantt = (function () {
   var rangeText = function (s, e) { return s === e ? mdw(s) : md(s) + '〜' + md(e); };
   var dcls = function (n) { var c = M.cal.color(n); return (c ? ' ' + c : '') + (n === M.today ? ' today' : '') + (n < M.today ? ' past' : ''); };
   var kindCls = function (t) { return homeOf(t) ? ' home' : ' work'; };
-  /* 期限: 今日か過ぎた＝赤、3日以内＝黄。予定日が過ぎただけは「持ち越し」（灰） */
+  /* 期限: 今日か過ぎた＝赤、3日以内＝黄。予定日だけが過ぎた物は「持ち越し」（灰） */
   var dueState = function (t) { return t.done || t.due == null ? '' : t.due <= M.today ? 'late' : t.due <= M.today + 3 ? 'soon' : ''; };
-  var carried = function (t) { return !t.done && t.s != null && t.e < M.today; };
+  var carried = function (t) { return t.lk === 'carry'; };   /* 数え方は late.js と同じ（期限切れに入る物は持ち越しに入れない。2026-12-31） */
+  var overPast = function (t) { return t.lk === 'over' && t.s != null && t.e < M.today; };   /* 期限切れで、やる日も過ぎた物 */
 
   var inBox = function (t, p) { return t.p === p.id || (!!p.box && !!t.p && M.P[t.p].up === p.id); };
   function info(p, deep) {
@@ -519,7 +521,7 @@ var Gantt = (function () {
         h('b', {}, tail(t.name)),
         h('small', {}, [h('span', { class: 'g-pn' }, p ? p.icon + ' ' + p.name : 'プロジェクトなし'),
           k > 1 ? h('span', { class: 'g-when' }, k + '日') : null,
-          carried(t) ? h('span', { class: 'g-when' }, md(t.s) + 'から') : null,
+          carried(t) || overPast(t) ? h('span', { class: 'g-when' }, md(t.s) + 'から') : null,
           t.due != null && !t.done ? h('span', { class: 'bd ' + (ds || 'carry') }, [svg(I.flag), md(t.due)]) : null])
       ])
     ]);
@@ -536,9 +538,12 @@ var Gantt = (function () {
         open ? body() : null
       ]);
     };
+    /* 期限切れでやる日も過ぎた物は、日の並びに出ないので、持ち越しの上に別の組で出す */
+    var past = M.tasks.filter(function (t) { return ok(t) && !t.ai && overPast(t); });
+    if (past.length && first <= M.today) out.push(fold('over', [h('b', {}, '期限切れ'), h('span', { class: 'g-cnt' }, past.length + '件'), h('span', { class: 'g-sp' }), h('span', { class: 'bd late', title: '期限を過ぎた' }, [svg(I.flag), past.length])], function () { return past.map(mtask); }, 'old'));
     var oldLate = old.filter(function (t) { return dueState(t) === 'late'; }).length;
     if (old.length && first <= M.today) out.push(fold('old', [h('b', {}, '持ち越し'), h('span', { class: 'g-cnt' }, old.length + '件'), h('span', { class: 'g-sp' }),
-      oldLate ? h('span', { class: 'bd late', title: '期限が今日か過ぎた' }, [svg(I.flag), oldLate]) : null], function () { return old.map(mtask); }, 'old'));
+      oldLate ? h('span', { class: 'bd late', title: '期限が今日' }, [svg(I.flag), oldLate]) : null], function () { return old.map(mtask); }, 'old'));
     for (var n = first; n < first + 14; n++) {
       if (n < M.today && first <= M.today) continue;
       (function (n) {
@@ -618,23 +623,19 @@ var Gantt = (function () {
       redraw();
     });
   }
-  /* 月のカレンダー（月曜始まり）。下の線は、その日に自分のタスクがあるか。太い線ははみ出し */
+  /* カレンダーは、どの画面とも同じ部品（datepick.js。月曜始まり）で開く（2026-12-31）。
+     混み具合の線は残した：細い線＝その日に自分のタスクがある、太い線＝はみ出し。期限は旗、今の期間は帯 */
   function calendar(t) {
-    var base = S.sheet.month != null ? S.sheet.month : (t.s != null ? t.s : M.today);
-    var d = date(base), y = d.getUTCFullYear(), m = d.getUTCMonth();
-    var first = Date.UTC(y, m, 1) / 864e5, last = Date.UTC(y, m + 1, 0) / 864e5;
-    var go = function (k) { S.sheet.month = Date.UTC(y, m + k, 1) / 864e5; drawSheet(); };
-    var cells = ['月', '火', '水', '木', '金', '土', '日'].map(function (w, k) { return h('i', { class: k === 5 ? 'sat' : k === 6 ? 'sun' : '' }, w); });
-    for (var n = monday(first); n <= monday(last) + 6; n++) (function (n) {
-      var l = load(n);
-      cells.push(h('button', { class: dcls(n) + (date(n).getUTCMonth() !== m ? ' o' : '') + (t.s != null && n >= t.s && n <= t.e ? ' on' : '') + (t.due === n ? ' due' : ''),
-        'data-cal': iso(n), 'aria-label': mdw(n) + (M.cal.holiday(n) ? ' 祝日' : '') + ' にする' + (l.over ? '（はみ出し' + l.over + '）' : ''), onclick: function () { moveTask(t.id, n); } },
-      [String(date(n).getUTCDate()), h('u', { class: l.over ? 'over' : l.count ? '' : 'none' })]));
-    })(n);
-    return h('div', { class: 'g-calp' }, [
-      h('div', { class: 'ch' }, [h('button', { class: 'g-btn', 'aria-label': '前の月', onclick: function () { go(-1); } }, '‹'), h('b', {}, y + '年' + (m + 1) + '月'), h('button', { class: 'g-btn', 'aria-label': '次の月', onclick: function () { go(1); } }, '›')]),
-      h('div', { class: 'cg' }, cells)
-    ]);
+    var open = function (e) {
+      var lines = {};
+      for (var n = M.today - 62; n <= M.today + 400; n++) { var l = load(n); if (l.over) lines[iso(n)] = 'over'; else if (l.count) lines[iso(n)] = 'load'; }
+      var marks = {}; if (t.due != null) marks[iso(t.due)] = 'due';
+      DP.open({ anchor: e.currentTarget, value: t.s != null ? iso(t.s) : null, title: '予定日', name: t.name,
+        range: t.s != null && t.e > t.s ? [iso(t.s), iso(t.e)] : null, marks: marks, lines: lines,
+        note: '予定日だけを変えます。期限は変わりません。',
+        onPick: function (d) { if (d) moveTask(t.id, D.parse(d)); } });
+    };
+    return h('button', { class: 'g-btn g-calbtn', 'data-act': 'cal', 'aria-haspopup': 'dialog', onclick: open }, [svg(I.cal), 'カレンダーから選ぶ']);
   }
   function quick(t) {
     return h('div', { class: 'g-quick' }, [['今日', M.today], ['明日', M.today + 1], ['来週月', monday(M.today) + 7]].map(function (q) {

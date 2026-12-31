@@ -1,0 +1,132 @@
+/* カレンダー（年・月・週・日）。cal.js。2026-12-31 */
+#month-root.cal{display:flex;flex-direction:column;min-height:0;padding-bottom:0!important;width:100%;box-sizing:border-box}
+.cal-top{flex:none;display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+#month-root .cal-top .mnav{margin:0;row-gap:6px}
+#month-root .mnav .mdn{display:inline-flex;align-items:center;gap:6px;order:0;margin:0}
+#month-root .mnav .mlabel{min-width:7.2em;font-size:16px;white-space:nowrap}
+#month-root .mnav .mnext{order:5;margin-left:auto;flex:0 1 auto;justify-content:flex-end;flex-wrap:wrap}
+#month-root .mview button[aria-pressed="true"]{background:#2f6fb0;color:#fff}
+.cal-kfbtn{display:none}
+.cal-top .kf-month{margin:0}
+.cal-fail{margin:0}
+.cal-dow{position:sticky;top:0;z-index:6;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;padding:0 1px;font-size:11.5px;font-weight:700;color:#4a5b6e;text-align:center;letter-spacing:.1em}
+.cal-dow{background:#d5dde9;border:1px solid #d5dde9;border-bottom:0;padding:0}
+.cal-dow span{padding:4px 0;background:#f3f6fa}
+.cal-dow .sat{color:#2f6fd0}.cal-dow .sun{color:#d04646}
+.cal-main{flex:none;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-height:0}
+.cal-scroll{position:relative;min-height:0;height:100%;overflow:auto;overflow-anchor:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:10px;outline:0}
+.calv-month .cal-scroll{scrollbar-width:none}
+.calv-month .cal-scroll::-webkit-scrollbar{display:none}
+.calv-month .cal-top{margin-bottom:0}
+
+/* 月：続く週の行 */
+.cal-weeks{display:flex;flex-direction:column;gap:1px;background:#d5dde9;border:1px solid #d5dde9}
+.cal-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px}
+#month-root .cal-week .mc-cell{min-height:104px;background:#fcfdff;position:relative}
+#month-root .cal-week .mc-cell.alt{background:#eef3f9}
+#month-root .cal-week .mc-cell.wk{background:#f6f7fb}
+#month-root .cal-week .mc-cell.alt.wk{background:#e8edf5}
+#month-root .cal-week .mc-cell.m-top{box-shadow:inset 0 3px 0 #5f7ea3}
+#month-root .cal-week .mc-cell.m-left{box-shadow:inset 0 3px 0 #5f7ea3,inset 3px 0 0 #5f7ea3}
+#month-root .cal-week .mc-cell.is-today{box-shadow:inset 0 0 0 2px #b58b3c;background:#fff9ea}
+#month-root .cal-week .mc-cell.sel{outline:2px solid #2f6fb0;outline-offset:-2px;z-index:1}
+#month-root .cal-week .mc-cell:focus-visible{outline:2px solid #2f6fb0;outline-offset:-2px;z-index:1}
+#month-root .cal-week .mc-cell .dn{font-size:12px;font-variant-numeric:tabular-nums}
+#month-root .cal-week .mc-cell.sat .dn{color:#2f6fd0}
+#month-root .cal-week .mc-cell.sun .dn,#month-root .cal-week .mc-cell.hol .dn{color:#d04646}
+#month-root .cal-week .mc-cell.past .dn{opacity:.62}
+#month-root .cal-week .mc-cell .dn.m1{align-self:flex-start;background:#35547a;color:#fff!important;border-radius:5px;padding:1px 7px;font-weight:800;opacity:1;width:auto;height:auto}
+#month-root .cal-week .mc-cell.is-today .dn.m1{background:#b58b3c}
+.cal-week.wait .mc-cell::after{content:'';position:absolute;left:6px;right:6px;top:30px;height:8px;border-radius:4px;background:linear-gradient(90deg,#e3e9f1,#f2f5f9,#e3e9f1);background-size:200% 100%;animation:calWait 1.2s linear infinite}
+@keyframes calWait{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.cal-week.wait .mc-cell::after{animation:none}}
+
+/* 選んだ日のパネル：広い画面は右。せまい画面は下から出る板 */
+@media (min-width:900px){
+  .cal-main.has-detail{grid-template-columns:minmax(0,1fr) 330px}
+  #month-root .cal-main > .mc-detail{margin:0;height:100%;box-sizing:border-box;overflow:auto;min-height:0}
+}
+@media (max-width:899px){
+  #month-root .cal-main > .mc-detail{position:fixed;left:0;right:0;bottom:0;margin:0;z-index:80;max-height:52vh;overflow:auto;border-radius:16px 16px 0 0;background:#fcfdff;box-shadow:0 -12px 30px -10px rgba(34,51,72,.55);padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  .cal-main.has-detail .cal-scroll{padding-bottom:50vh;box-sizing:border-box}
+}
+#month-root .mc-detail h3{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#month-root .mc-detail .mc-close{display:inline-grid;place-items:center;width:30px;height:30px;border:0;border-radius:8px;background:none;font-size:18px;color:#5b6b7d;cursor:pointer}
+#month-root .mc-detail .mc-close:hover{background:#e9eef6}
+
+/* 年 */
+.cal-yopts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cy-legend{display:inline-flex;align-items:center;gap:3px;margin-left:auto;font-size:11px;color:#4a5b6e;background:rgba(255,255,255,.72);border-radius:8px;padding:3px 8px}
+.cy-legend .cy-d{width:14px;height:14px;display:inline-block;cursor:default;margin:0}
+.cy-legend .has-dl{margin-left:8px}
+.cal-year.ymini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:1180px){.cal-year.ymini{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:700px){.cal-year.ymini{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
+.cy-mon{background:#fcfdff;border:1px solid #dbe2ee;border-radius:10px;padding:8px 9px 9px;min-width:0}
+.cy-mon.now{border-color:#b58b3c;box-shadow:0 0 0 1px #b58b3c}
+.cy-mon.loading .cy-g,.cy-row.loading .cy-d{opacity:.45}
+.cy-m{display:inline-flex;align-items:baseline;gap:6px;border:0;background:none;padding:2px 6px;margin:0 0 4px -6px;border-radius:6px;font:inherit;font-size:14px;font-weight:800;color:#1c2733;cursor:pointer;width:auto;box-shadow:none}
+.cy-m i{font-style:normal;font-size:10.5px;font-weight:700;color:#6b7a8c}
+.cy-m:hover{background:#e9eef6}
+.cy-m.now{color:#8a6414}
+.cy-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.cy-w{font-size:9.5px;text-align:center;color:#6b7a8c;font-weight:700}
+.cy-w.sat{color:#2f6fd0}.cy-w.sun{color:#d04646}
+.cy-d{position:relative;height:28px;min-width:0;width:auto;border:0;border-radius:4px;padding:0;font:inherit;font-size:10.5px;font-variant-numeric:tabular-nums;line-height:1;display:grid;place-items:center;color:#33455a;background:#f0f3f7;cursor:pointer;box-shadow:none}
+.cy-d.l1{background:#d6e7f4}.cy-d.l2{background:#a8cde8}.cy-d.l3{background:#5d9fcb;color:#fff}.cy-d.l4{background:#25608f;color:#fff}
+.cy-d.sat.l0,.cy-d.sat.l1,.cy-d.sat.l2{color:#2f6fd0}
+.cy-d.sun.l0,.cy-d.sun.l1,.cy-d.sun.l2{color:#d04646}
+.cy-d.is-today{outline:2px solid #b58b3c;outline-offset:1px;font-weight:800;z-index:1}
+.cy-d.has-dl::after{content:'';position:absolute;right:1px;top:1px;width:5px;height:5px;border-radius:50%;background:#d0334d;box-shadow:0 0 0 1px #fff}
+.cy-d:hover{filter:brightness(.94)}
+.cy-d:focus-visible,.cy-m:focus-visible{outline:2px solid #2f6fb0;outline-offset:1px;z-index:2}
+/* 横長：1行＝1か月 */
+.cal-year.ywide{display:flex;flex-direction:column;gap:3px;background:#fcfdff;border:1px solid #dbe2ee;border-radius:10px;padding:10px;min-width:760px;box-sizing:border-box}
+.cy-row{display:grid;grid-template-columns:78px repeat(31,minmax(0,1fr));gap:2px;align-items:center}
+.cy-row .cy-m{white-space:nowrap;margin:0;position:sticky;left:0;z-index:3;background:#fcfdff;justify-self:start}
+.cy-row .cy-d{height:26px}
+.cy-row .cy-d.sat{box-shadow:inset 0 -3px 0 #6f9be0}
+.cy-row .cy-d.sun{box-shadow:inset 0 -3px 0 #e08a8a}
+.cy-hd .cy-n{font-size:10px;text-align:center;color:#6b7a8c;font-variant-numeric:tabular-nums}
+body.touch .cy-row .cy-d{height:30px}
+
+/* 日 */
+.cal-day{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;align-items:start}
+@media (max-width:899px){.cal-day{grid-template-columns:minmax(0,1fr)}}
+.cd-left{min-width:0;background:#fcfdff;border:1px solid #dbe2ee;border-radius:10px;padding:10px 12px 14px 6px}
+.cd-allday{display:grid;grid-template-columns:46px minmax(0,1fr);align-items:start;gap:0 4px;padding-bottom:8px;margin-bottom:10px;border-bottom:1px solid #e3e9f1}
+.cd-lab{font-size:11px;color:#6b7a8c;font-weight:700;text-align:right;padding:3px 6px 0 0}
+.cd-adbox{display:flex;flex-direction:column;gap:3px;min-width:0}
+.cd-adbox .mc-chip{font-size:12.5px;padding:3px 7px;cursor:pointer}
+.cd-tl{display:grid;grid-template-columns:46px minmax(0,1fr);gap:0 4px}
+.cd-axis{position:relative}
+.cd-axis .hr{position:absolute;right:6px;transform:translateY(-50%);font-size:11px;color:#6b7a8c;font-variant-numeric:tabular-nums}
+.cd-col{position:relative;min-width:0}
+.cd-col .ln{position:absolute;left:0;right:0;border-top:1px solid #e3e9f1}
+.cd-col .now{position:absolute;left:-4px;right:0;border-top:2px solid #d0334d;z-index:0}
+.cd-col .now-dot{position:absolute;left:-7px;margin-top:-3px;z-index:4;pointer-events:none;width:8px;height:8px;border-radius:50%;background:#d0334d}
+.cd-none{position:absolute;left:12px;top:14px;font-size:12px;color:#8693a3}
+#month-root .cal-day .mc-detail.cd-side{position:static;margin:0;max-height:none;box-shadow:none;border-radius:10px;z-index:auto}
+
+/* せまい画面 */
+@media (max-width:700px){
+  #month-root .mnav .mlabel{min-width:0;font-size:15px}
+  #month-root .mnav .mnext{order:6;margin-left:0;flex:1 1 100%;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
+  #month-root .mnav .mnext::-webkit-scrollbar{display:none}
+  #month-root .mnav .mnext .late-chips{flex-wrap:nowrap;flex:none}
+  #month-root .mnav .mnext .mnx{flex:none;max-width:none}
+  body.touch #month-root .mnav .late-chip,body.touch #month-root .mnx{height:32px}
+  .cal-kfbtn{display:inline-flex;align-items:center;gap:5px;order:1;margin-left:auto;height:30px;padding:0 10px;border:1px solid #cbd7e6;border-radius:8px;background:#fcfdff;color:#33455a;font:inherit;font-size:12px;font-weight:700;width:auto!important}
+  .cal-kfbtn i{font-style:normal;font-size:10.5px;color:#6b7a8c}
+  .cal-kfbtn[aria-expanded="true"]{background:#e8f1fb;border-color:#b9cfe8}
+  .cal-top:not(.kf-open) .kf-month{display:none}
+  #month-root .cal-week .mc-cell{min-height:74px;padding:2px 1px}
+  #month-root .cal-week .mc-cell .dn.m1{font-size:10px;padding:1px 3px;letter-spacing:-.03em}
+  #month-root .cal-week .mc-chip{font-size:10px;padding:1px 2px;border-left-width:2px}
+  .cy-legend{margin-left:0}
+  .cy-mon{padding:6px}
+  .cy-mon .cy-d{height:22px;font-size:10px}
+  .cd-left{padding:8px 8px 12px 2px}
+}
+.tdy-club .dp-fw{width:9.6em;flex:none}
+#month-root .cal-week .mc-cell.is-today .dn:not(.m1){width:22px;height:22px;font-weight:800}

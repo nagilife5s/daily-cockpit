@@ -1,12 +1,12 @@
 /* 今日に入れるタスクを選ぶ一覧（2026-12-25）。Main のボード・GTD のページ・Setup から開く。
-   積み残し・INBOX・明日以降・連絡待ち・いつかやる を1件1枚のカードで見て、まとめて今日に入れる（カードにしたのは 2026-12-30）。
+   期限切れ・積み残し・INBOX・明日以降・連絡待ち・いつかやる を1件1枚のカードで見て、まとめて今日に入れる（カードにしたのは 2026-12-30）。
    入れる前に、件数と「何が変わるか」（予定日・種別）を見せる。期限は変えない。
    書き込みは1件ずつ。Worker が「今の値が、この画面の値と同じか」を確かめてから書く（Store.updateTaskChecked）。
    一部だけ失敗したら、どれが入ってどれが入らなかったかを出し、入らなかった分だけやり直せる。
    「元に戻す」は、種別・予定日・時刻を元の値に戻す。入れた後にほかの端末や Notion で変わったタスクは、上書きしない */
 (function () {
   var K_NEXT = '▶次に取るべき行動リスト', K_WAIT = '☎連絡待ち', K_SOME = '💡いつかやる・たぶんやる', K_TRASH = '🗑ゴミ箱', K_DOC = '📃資料';
-  var GROUPS = [['OVER', '積み残し', '入れると、予定日が今日になります'], ['INBOX', 'INBOX', '入れると、予定日が「なし → 今日」になります'], ['LATER', '明日以降', '入れると、予定日が今日に変わります'],
+  var GROUPS = [['DUEOVER', '期限切れ', '入れると、予定日が今日になります（期限は変わりません）'], ['OVER', '積み残し', '入れると、予定日が今日になります'], ['INBOX', 'INBOX', '入れると、予定日が「なし → 今日」になります'], ['LATER', '明日以降', '入れると、予定日が今日に変わります'],
     ['WAIT', '連絡待ち', '入れると、種別が「連絡待ち → 次の行動」、予定日が今日になります'], ['SOME', 'いつかやる', '入れると、種別が「いつかやる → 次の行動」、予定日が今日になります']];
   var st = null;
   var last = null;     /* さっき入れた分 [{ id, name, snap, after, beforeRaw }]。元に戻せる間だけ持つ（開き直すと消える） */
@@ -24,6 +24,7 @@
     if (t.kind === K_WAIT) return 'WAIT';
     if (t.kind === K_SOME) return t.status === 'Not Started' ? 'SOME' : null;
     if (t.status === 'In Progress') return null;
+    if (LATE.kindOf(t, td) === 'over' && moves(t, td)) return 'DUEOVER';   /* 期限切れに入る物は、積み残しなどに入れない（late.js と同じ数え方。2026-12-31） */
     if (!t.date) return 'INBOX';
     if (t.date > td) return 'LATER';
     if (t.date < td && (!t.dateEnd || t.dateEnd < td)) return 'OVER';
@@ -255,6 +256,7 @@
     tasks().forEach(function (t) { var g = groupOf(t, td); if (g) by[g].push(t); });
     function ord(a, b) { return ((a.order == null ? 1e9 : a.order) - (b.order == null ? 1e9 : b.order)) || String(a.name).localeCompare(String(b.name), 'ja'); }
     by.INBOX.sort(ord); by.SOME.sort(ord);
+    by.DUEOVER.sort(function (a, b) { return String(a.deadline).localeCompare(String(b.deadline)) || ord(a, b); });
     by.OVER.sort(function (a, b) { return a.date.localeCompare(b.date) || ord(a, b); });
     by.LATER.sort(function (a, b) { return a.date.localeCompare(b.date) || ord(a, b); });
     by.WAIT.sort(function (a, b) { return String(a.created || '9').localeCompare(String(b.created || '9')); });

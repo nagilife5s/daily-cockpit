@@ -553,6 +553,23 @@ function openTaskEditor(id) {
   cancel.addEventListener('click', closeTaskPicker);
   var note = el('span', 'te2-note'); note.setAttribute('aria-live', 'polite');
   btns.appendChild(save); btns.appendChild(cancel); btns.appendChild(note);
+  /* 完了にして閉じる（2026-12-31）。変えた所があれば一緒に保存してから、完了にする。完了は下の知らせから元に戻せる */
+  if (liveTask({ id: id }).status !== 'Done') {
+    var fin = el('button', 'te2-done');
+    fin.type = 'button';
+    fin.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.2 8.4 3 3 6.4-6.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>完了にして閉じる</span>';
+    fin.title = '変えた所があれば保存して、このタスクを完了にします';
+    fin.addEventListener('click', function () {
+      followEnd();
+      var p = problem();
+      if (p) { sync(); p.node.focus(); if (p.node === nameIn) { note.textContent = p.text; note.classList.add('shake'); } return; }
+      var ch = changes();
+      closeTaskPicker();
+      if (Object.keys(ch).length) saveTaskEdit(id, ch);
+      finishTask(liveTask({ id: id }));
+    });
+    btns.appendChild(fin);
+  }
   pop.appendChild(btns);
 
   wrap.appendChild(pop);

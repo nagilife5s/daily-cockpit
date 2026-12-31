@@ -154,3 +154,11 @@ body.touch .te2-pjnone{padding:9px 12px}
   .te2-main>.te2-sec:last-child,.te2-main>.te2-sec:not([hidden]):nth-last-child(2):has(+ [hidden]){padding-bottom:18px}
 }
 @media (min-width:701px){.te2:has(.te-pj.open) .te2-side{padding-bottom:236px}}
+
+/* 完了にして閉じる（2026-12-31） */
+.te2 .ebtns.te2-foot .te2-done{flex:none;display:inline-flex;align-items:center;gap:6px;margin-left:auto;border-color:#9fcfb0;background:#eaf7ef;color:#1d6b3c;padding-left:16px;padding-right:18px;white-space:nowrap}
+.te2 .ebtns.te2-foot .te2-done:hover{background:#dcf1e4}
+.te2 .ebtns.te2-foot .te2-done svg{width:14px;height:14px;flex:none}
+@media (max-width:700px){
+  .te2 .ebtns.te2-foot .te2-done{order:3;flex:1 1 100%;justify-content:center;margin-left:0}
+}

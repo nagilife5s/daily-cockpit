@@ -24,7 +24,7 @@
 /* 組ごとの帯の色（ボードと同じ：連絡待ちは金、いつかやるは灰、積み残しは赤） */
 .tp-grid.g-wait .tp-c:not(.on){border-left-color:#b9952f}
 .tp-grid.g-some .tp-c:not(.on){border-left-color:#9aa8ba}
-.tp-grid.g-over .tp-c:not(.on){border-left-color:#c2413f}
+.tp-grid.g-dueover .tp-c:not(.on),.tp-grid.g-over .tp-c:not(.on){border-left-color:#c2413f}
 body.touch .tp-r.tp-c{min-height:64px;padding:11px 12px 11px 44px}
 body.touch .tp-r.tp-c input{width:22px;height:22px;left:12px;top:12px}
 @media (max-width:700px){

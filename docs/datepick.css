@@ -161,3 +161,10 @@ body.touch .dp-fx{width:38px}
 .dp-bad{margin-top:6px;padding:6px 10px;border-radius:9px;background:#fdeceb;color:#a12a1c;font-size:11.5px;font-weight:700}
 .dp-bad[hidden],.dp-notime[hidden]{display:none}
 .dp-pd span{font-size:11.5px}.dp-pd small{font-size:10.5px}
+
+/* 日の下の線（タイムラインの混み具合。2026-12-31）。細い線＝自分のタスクがある日、太い線＝はみ出し */
+.dp-ln{position:absolute;z-index:2;left:50%;bottom:0;width:12px;height:2px;margin-left:-6px;border-radius:2px;background:#8fa0b5;text-decoration:none}
+.dp-d.ln-over .dp-ln{width:20px;height:3px;margin-left:-10px;background:#2b3a4d}
+.dp-d.on .dp-ln{box-shadow:0 0 0 1px #fff}
+.dp-lg.ln i{width:12px;height:2px;border-radius:2px;background:#8fa0b5}
+.dp-lg.ln.over i{width:18px;height:3px;background:#2b3a4d}

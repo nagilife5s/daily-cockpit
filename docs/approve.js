@@ -232,15 +232,15 @@
     };
     quick('今日', today);
     quick('明日', addDays(today, 1));
-    var cal = apBtn('カレンダー', picking.ym ? 'on' : '', function () {
-      picking.ym = picking.ym ? '' : (now || today).slice(0, 7);
-      redraw();
+    /* カレンダーは、どの画面とも同じ部品（datepick.js。月曜始まり）で開く（2026-12-31） */
+    var cal = apBtn('カレンダー', '', function () {
+      DP.open({ anchor: cal, value: now || null, title: key === 'date' ? '日付' : '締め切り', name: a.name || '',
+        onPick: function (d) { if (d) choose(a, key, d); } });
     });
-    cal.setAttribute('aria-expanded', String(!!picking.ym));
+    cal.setAttribute('aria-haspopup', 'dialog');
     row.appendChild(cal);
     if (!(a.db !== 'task' && key === 'date')) quick('日付なし', '');   /* 予定は日付を消すと時刻も消えるので出さない */
     box.appendChild(row);
-    if (picking.ym) box.appendChild(calendar(a, key, now));
     return box;
   }
   function calendar(a, key, now) {

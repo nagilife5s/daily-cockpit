@@ -336,6 +336,7 @@ function calMonthTo(date, peek) {
 }
 /* 見えている所（と少し先）を埋め、要る月を読み、上の月の名前を合わせ、端に近づいたら週を足す */
 function calMonthSync(fromScroll) {
+  if (fromScroll && !CAL.placing) CAL.scrolled = Date.now();
   var sc = CAL.sc, box = CAL.box;
   if (!sc || !box || !box.isConnected) return;
   var rows = box.children, top = sc.scrollTop + box.offsetTop, H = sc.clientHeight - box.offsetTop, pad = 700;   /* top＝曜日の行のすぐ下 */
@@ -358,7 +359,8 @@ function calMonthSync(fromScroll) {
   /* 要る月を読む。流している間は読まず、止まってから */
   if (wantAny || Object.keys(CAL.want).length) {
     clearTimeout(CAL.wantTimer);
-    CAL.wantTimer = setTimeout(calMonthWant, fromScroll ? 220 : 0);
+    /* 流している途中に前の月の返事が届いて描き直すときも、止まるまで待つ（待たないと、通り過ぎる月を次々に読む） */
+    CAL.wantTimer = setTimeout(calMonthWant, fromScroll || Date.now() - (CAL.scrolled || 0) < 220 ? 220 : 0);
   }
   /* 端に近づいたら足す。上に足した分は、位置をずらして打ち消す */
   if (!CAL.placing) {

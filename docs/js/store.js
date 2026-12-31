@@ -347,6 +347,25 @@ function enqueueWrite(fn, args, done, fail) {
     });
   return writeQueue;
 }
+/* 読んでいる間に書き込みが入ったら、その返事は書く前の中身のことがある。捨てて、書き終わってから読み直す（2026-12-31）。
+   週（loadWeek・silentReloadWeek）は前から自分で確かめている。ここは、週の外の日・月・日記・プロジェクト・理科の読み込みの分。
+   前は確かめていなかったので、勤務を直す小窓で選んだばかりの部活の種類や出勤区分が、遅れて届いた返事で元に戻ることがあった */
+function freshRead(read, done) {
+  (function go() {
+    Store.flush(function () {
+      var ep = writeEpoch;
+      read(function (res) { if (ep !== writeEpoch) go(); else done(res); });
+    });
+  })();
+}
+['getDay', 'getMonth', 'getJournalDay', 'getJournalMonth', 'getProjects', 'getScienceUnits', 'getScienceLessons'].forEach(function (fn) {
+  var raw = Store[fn];
+  if (!raw) return;
+  Store[fn] = function () {                    /* 最後の2つは done と fail。getProjects・理科は引数なし */
+    var a = [].slice.call(arguments), n = raw.length - 2, done = a[n], fail = a[n + 1];
+    freshRead(function (ok) { raw.apply(Store, a.slice(0, n).concat([ok, fail])); }, done);
+  };
+});
 function emptyWeek(weekStart) {
   var days = [];
   for (var i = 0; i < 5; i++) days.push(addDays(weekStart, i));

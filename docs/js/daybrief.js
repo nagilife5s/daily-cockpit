@@ -83,7 +83,7 @@
     var src = window.DC_ASK_SOURCE || (Store.getAskDays ? function (lo, hi, cb) { Store.getAskDays(lo, hi, cb, function () { cb(null); }); } : null);
     if (!src) return;
     var t = realToday();
-    src(addDays(t, -RANGE), t, function (list) { if (list) { days = list; redraw(); } });
+    freshRead(function (ok) { src(addDays(t, -RANGE), t, ok); }, function (list) { if (list) { days = list; redraw(); } });
   }
 
   /* ---------------------------------------------------------------- 判定（見つけるだけ。直さない） */

@@ -1,0 +1,148 @@
+/* 今日の一覧と確認カード（2026-12-31 見本）。js/daybrief.js と組。名前は db- で始める */
+
+/* ---- Main：上の帯に足す「勤務」「授業」「確認」 ---- */
+.db-kinmu{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-height:28px;padding:3px 6px 3px 10px;border:1px solid #c5d3e4;border-radius:999px;background:rgba(255,255,255,.92);color:#223348;font:inherit;font-size:12.5px;line-height:1.3;cursor:pointer;text-align:left}
+.db-kinmu b{flex:none;font-size:11px;font-weight:800;letter-spacing:.05em;color:#3f5a7c}
+.db-kinmu span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.db-kinmu span.warn{color:#a8480c;font-weight:800}
+.db-kinmu i{flex:none;font-style:normal;font-size:10.5px;font-weight:700;color:#2f6fa8;border:1px solid #cbd7e6;border-radius:999px;padding:1px 7px;background:#f4f8fc}
+.db-kinmu:hover{border-color:#8fb0d2;background:#fff}
+.db-kinmu:disabled{opacity:.6;cursor:default}
+.db-kinmu:focus-visible,.db-ask:focus-visible,.db-b:focus-visible,.db-x:focus-visible,.db-nb:focus-visible,.db-undo:focus-visible{outline:2px solid #2f6fa8;outline-offset:2px}
+
+.db-sep{flex:none;margin-left:6px;padding-left:10px;border-left:1px solid #c5d3e4;font-size:11px;font-weight:800;letter-spacing:.05em;color:#3f5a7c;line-height:22px}
+.db-les{display:inline-flex;align-items:baseline;gap:5px;min-width:0;max-width:21em;padding:4px 10px 4px 7px;border:1px solid #c9dcc9;border-radius:999px;background:rgba(246,251,246,.95);font-size:12.5px;color:#223348;line-height:1.3}
+.db-les b{flex:none;color:#2f7a4f;font-weight:800}
+.db-les .nm{flex:none;font-weight:700;white-space:nowrap}
+.db-les .sm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#52616e;font-size:11.5px}
+.db-les.nosum{border-color:#e6c9a0;background:rgba(255,248,236,.96)}
+.db-les.nosum .sm{color:#a8480c;font-weight:700}
+
+.db-ask{display:inline-flex;align-items:center;gap:7px;min-height:28px;margin-left:auto;padding:3px 9px 3px 11px;border:1px solid #e0a23a;border-radius:999px;background:#fff6e2;color:#6b3d00;font:inherit;font-size:12.5px;line-height:1.3;cursor:pointer;white-space:nowrap}
+.db-ask b{font-weight:800}
+.db-ask span{font-size:11px;color:#8a5a14}
+.db-ask i{font-style:normal;font-weight:800}
+.db-ask:hover{background:#ffeec8}
+
+/* せまい画面：まとめの箱のすぐ下の1行 */
+.db-line{display:none}
+@media (max-width:1100px){
+  body.one-day .db-line{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin:-2px 0 8px}
+  /* 勤務は、まとめの箱の中（案A）。右の列のボタンに区分と「直す」。押す所は 44×36px より小さくしない */
+  body.one-day .one-brief.c3b.open .db-kr span{display:block}
+  .one-brief .db-kr span.warn,.one-brief .db-kfix span.warn{color:#a8480c;font-weight:800}
+  .one-brief .db-kfix{grid-column:2;align-self:center;justify-self:stretch;display:grid;grid-template-columns:auto;justify-items:center;align-content:center;gap:0;box-sizing:border-box;min-width:52px;max-width:7.5em;min-height:38px;padding:2px 7px;border:1px solid #8fb0d2;border-radius:8px;background:#fff;line-height:1.25}
+  .one-brief .db-kfix b{display:none}
+  .one-brief .db-kfix span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:700;color:#223348}
+  .one-brief .db-kfix i{font-style:normal;font-size:11.5px;font-weight:800;color:#1f5f9c}
+  .one-brief .db-kfix[aria-disabled="true"]{opacity:.5}
+  .one-brief .db-kfix:focus-visible{outline:2px solid #2f6fa8;outline-offset:2px}
+  .db-line .db-ask{flex:none;margin-left:0;min-height:36px;border-radius:10px}
+  .db-line .db-ask span{display:none}
+  .one-brief .db-br .db-bl{display:block}
+  .one-brief .db-br .db-bl b{color:#2f7a4f;margin-right:4px}
+  .one-brief .db-br .db-bl.nosum{color:#a8480c}
+}
+
+/* ---- 確認カード ---- */
+.db-asks{margin:4px 0 18px}
+.db-asks[hidden]{display:none}
+.db-ahead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 0 8px}
+.db-ahead h3{margin:0;font-size:15px;font-weight:800;color:#223348}
+.db-ahead .db-n{font-size:12px;font-weight:800;color:#6b3d00;background:#ffe3a8;border-radius:999px;padding:1px 9px}
+.db-ahead .db-n.zero{color:#1f6b45;background:#dff3e6}
+.db-ahead p{flex:1 1 100%;margin:0;font-size:12px;color:#52616e;line-height:1.5}
+.db-card{position:relative;margin:0 0 10px;padding:11px 14px 12px 17px;border:1px solid #e6d3a6;border-radius:12px;background:#fffdf6;box-shadow:0 8px 22px -18px rgba(40,30,0,.5);color:#223348}
+.db-card::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:4px;border-radius:0 4px 4px 0;background:#e0a23a}
+.db-card.r-t::before{background:#3b82c4}.db-card.r-l::before{background:#c2577a}.db-card.r-c::before{background:#3d9a63}
+.db-chead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-bottom:5px}
+.db-date{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
+.db-tag{font-size:11px;font-weight:800;border-radius:999px;padding:1px 9px;background:#ffe9bd;color:#6b3d00}
+.r-t .db-tag{background:#dcebf9;color:#1d4f80}.r-l .db-tag{background:#f9dfe8;color:#8a2349}.r-c .db-tag{background:#dff3e6;color:#1f6b45}
+.db-q{margin:0 0 7px;font-size:13.5px;font-weight:700;line-height:1.55}
+.db-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;margin:0 0 10px;padding:7px 10px;border-radius:8px;background:rgba(34,51,72,.05);font-size:12.5px;line-height:1.5}
+.db-facts dt{font-weight:800;color:#3f5a7c;white-space:nowrap}
+.db-facts dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
+.db-facts dd.none{color:#6f7e8a}
+.db-acts{display:flex;flex-wrap:wrap;gap:7px}
+.db-b{min-height:34px;padding:5px 13px;border:1px solid #c5d3e4;border-radius:9px;background:#fff;color:#223348;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;line-height:1.3;text-align:left}
+.db-b:hover{border-color:#8fb0d2;background:#f4f8fc}
+.db-b.main{border-color:#2d6ca3;background:#2d6ca3;color:#fff}
+.db-b.main:hover{background:#245a8a}
+.db-b:disabled{border-color:#d5dde6;background:#eef2f6;color:#6f7e8a;cursor:default}
+.db-form{margin:0 0 10px;padding:9px 10px 10px;border:1px dashed #c5d3e4;border-radius:10px;background:#fff}
+.db-form .db-b{margin-top:8px}
+.db-form .db-acts .db-b{margin-top:8px}
+.db-hint{margin:6px 0 0;font-size:11.5px;color:#52616e;line-height:1.5}
+.db-form > .db-hint:first-child{margin:0 0 7px}
+.db-card.done{padding-top:8px;padding-bottom:8px;border-color:#d5e3d9;background:rgba(246,251,247,.92);box-shadow:none}
+.db-card.done::before{background:#9cc7ae}
+.db-card.done .db-chead{margin-bottom:2px}
+.db-card.done .db-date{font-size:12.5px;color:#52616e}
+.db-ok{font-size:11.5px;font-weight:800;color:#1f6b45}
+.db-undo{margin-left:auto;border:0;background:none;color:#2f6fa8;font:inherit;font-size:11.5px;font-weight:700;text-decoration:underline;cursor:pointer;padding:2px 4px}
+.db-res{margin:0;font-size:12.5px;color:#3a4a5c;line-height:1.5}
+.db-kubun .tdy-chip{min-height:30px;cursor:pointer;background:#fff;color:#52616e;border-color:#c5d3e4}
+.db-kubun .tdy-chip[aria-pressed="true"]{color:#fff;background:#2d6ca3;border-color:#2d6ca3}
+.db-club select,.db-club input[type="time"]{min-height:34px;background:#fff;color:#223348;border-color:#c5d3e4}
+
+/* ---- 小窓（勤務を直す／確認） ---- */
+.db-veil{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(20,30,50,.42)}
+.db-dlg{width:min(560px,100%);max-height:min(86vh,760px);overflow:auto;padding:14px 18px 16px;border-radius:16px;background:#fbfcfe;color:#223348;box-shadow:0 24px 60px -20px rgba(10,20,40,.6)}
+.db-dtop{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.db-dtop h2{margin:0;font-size:16px;font-weight:800;white-space:nowrap}
+.db-dnav{display:flex;align-items:center;gap:6px;margin-left:auto;font-size:13.5px;font-variant-numeric:tabular-nums}
+.db-nb{width:32px;height:32px;border:1px solid #c5d3e4;border-radius:8px;background:#fff;color:#223348;font:inherit;font-size:16px;font-weight:700;cursor:pointer;line-height:1}
+.db-nb:disabled{opacity:.4;cursor:default}
+.db-x{flex:none;width:32px;height:32px;margin-left:auto;border:0;border-radius:8px;background:none;color:#52616e;font-size:20px;line-height:1;cursor:pointer}
+.db-dnav + .db-x{margin-left:4px}
+.db-x:hover{background:#e8eef5}
+.db-sec{margin:0 0 12px}
+.db-sec h3{margin:0 0 6px;font-size:12px;font-weight:800;letter-spacing:.04em;color:#3f5a7c}
+.db-none{margin:8px 0 14px;font-size:13px;color:#52616e}
+.db-dfoot{display:flex;justify-content:flex-end;margin-top:12px}
+.db-dlg .db-ask.slim{margin:0 0 4px}
+.db-dlg .db-asks{margin-bottom:0}
+.jd-btn.db-jd{margin-left:4px}
+
+body.touch .db-b,body.touch .db-kubun .tdy-chip{min-height:40px}
+body.touch .db-nb,body.touch .db-x{width:40px;height:40px}
+body.touch .db-club select,body.touch .db-club input[type="time"]{min-height:40px;font-size:16px}
+body.touch .db-undo{min-height:36px;padding:2px 8px}
+@media (max-width:560px){
+  .db-veil{align-items:flex-end;padding:0}
+  .db-dlg{width:100%;max-height:88vh;border-radius:16px 16px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom))}
+  .db-acts .db-b{flex:1 1 100%}
+  .db-club{gap:6px}
+}
+.db-times{display:inline-flex;align-items:center;gap:6px;min-width:0}
+html.db-lock,html.db-lock body{overflow:hidden}
+.db-les b{font-size:10.5px;padding:1px 5px;border-radius:5px;background:#dff0e4;align-self:center;white-space:nowrap}
+.db-les.nosum b{background:#fbe6c8;color:#8a4a08}
+@media (max-width:560px){
+  .db-club select{flex:1 1 100%}
+  .db-times{flex:1 1 100%}
+  .db-times input[type="time"]{flex:1 1 0;width:auto;min-width:0}
+}
+
+/* ---- ⚠ の注意（セットアップちゃんが日誌に書いた食い違いの知らせ）。前は Setup のいちばん上に出ていた ---- */
+.db-warn{flex:1 1 100%;display:flex;gap:8px;align-items:flex-start;margin:2px 0 0;padding:6px 10px;border:1px solid #e3b25c;border-radius:10px;background:#fff4dc;color:#5c3500;font-size:12.5px;line-height:1.55}
+.db-warn p{margin:0;overflow-wrap:anywhere}
+.db-warn p + p{margin-top:3px}
+#db-warn{display:none}
+@media (max-width:1100px){ body.one-day #db-warn{display:flex;margin:-2px 0 8px} }
+
+/* 授業の札から Science の単元へ */
+.db-les .sci-link{flex:none;align-self:center;margin:-2px 0 -2px 2px;padding:0 7px;line-height:15px;border:1px solid #b9d3bf;border-radius:999px;background:#fff;color:#2f7a4f;font:inherit;font-size:10.5px;font-weight:800;cursor:pointer;white-space:nowrap}
+.db-les .sci-link:hover{background:#eaf6ee}
+body.touch .db-les .sci-link{min-height:28px;padding:1px 10px}
+.one-brief .db-br .db-bl .sm{color:#52616e}
+
+/* その日の1ページ：タスクの見込みと実績 */
+.jd-sec.tasks .tdy-tbl td.n,.jd-sec.tasks .tdy-tbl th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.jd-sec.tasks .db-tn{overflow-wrap:anywhere}
+.jd-sec.tasks .db-ts{margin:6px 0 0;font-size:12px;color:var(--ink-3)}
+.one-brief .db-bl .sci-link{margin-left:6px;padding:2px 9px;border:1px solid #b9d3bf;border-radius:999px;background:#fff;color:#2f7a4f;font:inherit;font-size:11px;font-weight:800;min-height:28px}
+
+/* 保存できなかったとき（小窓の中） */
+.db-err{margin:0 0 10px;padding:8px 10px;border:1px solid #d98a7a;border-radius:10px;background:#fdecea;color:#7a1f12;font-size:12.5px;line-height:1.5;font-weight:700}

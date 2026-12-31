@@ -560,7 +560,7 @@
       }).join('') + '</ul></details>' : '') + '</div>' +
       '<div class="pane"><div class="sh"><h4 class="en">TASK</h4><button type="button" class="addbtn" data-add="1" aria-label="タスクを追加" title="タスクを追加" aria-expanded="' + R.classList.contains('adding') + '">＋</button><button type="button" class="pickbtn" data-pickopen="1">今日に入れるタスクを選ぶ</button><span class="ln"></span>' +
       (state.selectedDate && state.selectedDate !== dayT() ? '<span class="isnow">ボードは今日の分</span>' : '') +
-      (od ? '<button type="button" class="carry" data-carry="1">積み残し ' + od + '件<i> → Setup で調整</i></button>' : '') + seg(['ALL', 'FOCUS', 'AUTOPILOT'], 'view', S.view) + '</div>' +
+      (od ? '<button type="button" class="carry" data-carry="1">積み残し ' + od + '件<i> → 選んで今日へ</i></button>' : '') + seg(['ALL', 'FOCUS', 'AUTOPILOT'], 'view', S.view) + '</div>' +
       '<div class="addslot"></div>' +
       (loading ? '<p class="gload">読み込んでいます…</p>' : '') +
       c3() + drawer() + '</div>';
@@ -693,7 +693,7 @@
       if ((x = c('[data-at]'))) { var aid = c('.k').dataset.id, at0 = byId(aid); S.menu = null; if (at0) assignTaskToSlot(at0, state.selectedDate > today() ? state.selectedDate : today(), +x.dataset.at, at0.assignee === 'AI' ? 'ai' : 'me', null); render(); return; }
       if ((x = c('[data-drawer]'))) { S.drawer = S.drawer === x.dataset.drawer ? null : x.dataset.drawer; render(); return; }
       if ((x = c('[data-add]'))) { var on = R.classList.toggle('adding'); x.setAttribute('aria-expanded', on); var inp = R.querySelector('.oneadd input'); if (inp) { if (on) inp.focus(); else inp.value = ''; } return; }
-      if (c('[data-carry]')) { state.mode = 'today'; state.todayView = 'setup'; state.setupTaskView = 'adjust'; withTransition(refresh); return; }
+      if (c('[data-carry]')) { if (typeof openTodayPicker === 'function') openTodayPicker(); return; }   /* Setup はなくした（2026-12-31）。積み残しは選ぶ一覧の先頭に出る */
       if (c('.grip')) return;
       if (c('[data-req]')) { S.req = c('.k').dataset.id; S.menu = null; render(); return; }
       if (c('[data-reqcancel]')) { S.req = null; render(); return; }

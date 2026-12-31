@@ -166,7 +166,7 @@ var lastLoadAt = 0;
    入力中・ポップアップ・ドラッグ中・書き込み待ちは見送る（次の回に回す） */
 var SILENT_RELOAD_MS = 60000;
 function quietBusy() {
-  if (pickerEl || (window.DP && DP.isOpen()) || document.querySelector('.dragging, .drag-card')) return true;
+  if (pickerEl || (window.DP && DP.isOpen()) || document.getElementById('db-veil') || document.querySelector('.dragging, .drag-card')) return true;   /* db-veil＝勤務を直す小窓 */
   var a = document.activeElement;
   if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return true;
   if ($all('.quickadd input').some(function (i) { return i.value; })) return true;   /* 入力途中のタスク名を消さない */
@@ -275,7 +275,8 @@ $('#tabs').addEventListener('click', function (e) {
   if (state.mode === 'today') {
     if (!state.selectedDate) state.selectedDate = realToday();
     state.tlOpen = null;
-    state.todayView = (new Date().getHours() >= 13) ? 'close' : 'setup';
+    /* Setup・Close・一覧はなくした（2026-12-31）。このタブは Journal だけ */
+    state.todayView = 'journal'; state.jrMonths = {}; state.jrDays = {}; state.jrDay = null; state.jrUntil = null; state.jrQuery = '';   /* 入るたび取り直す */
   }
   if (state.mode === 'project') { state.projects = null; state.projectBodies = {}; state.projectDetail = {}; state.pjAddOpen = false; }  /* タブに入るたび Notion から取り直す */
   if (state.mode === 'month') { state.months = {}; state.monthYm = null; state.monthSel = null; state.monthWeek = null; }   /* 〃（今月に戻す） */
@@ -302,15 +303,6 @@ $('#gtd-sub').addEventListener('click', function (e) {
   withTransition(refresh);
 });
 
-/* Today タブ内のビュー切替（Setup / Close） */
-$('#today-seg').addEventListener('click', function (e) {
-  var b = e.target.closest('button[data-tview]');
-  if (!b || b.dataset.tview === state.todayView) return;
-  if (b.dataset.tview === 'list') { openTodayList(); return; }
-  state.todayView = b.dataset.tview;
-  if (state.todayView === 'journal') { state.jrMonths = {}; state.jrUntil = null; state.jrQuery = ''; }   /* 入るたび取り直す */
-  withTransition(renderTodayTab);
-});
 
 /* 週ナビ（表の見出し行。PC・SP 共通ハンドラ。2026-09-09 にヘッダーからここへ移した） */
 $all('.gridweeknav').forEach(function (nav) {

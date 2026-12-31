@@ -140,6 +140,7 @@ function resendUnsaved() {
     state.days = {};
     state.projectDetail = {};
     loadWeek(state.weekStart, { quiet: true });
+    try { if (window.DayBrief && DayBrief.resent) DayBrief.resent(); } catch (e) {}   /* 勤務を直す小窓と、その日の1ページの写しも読み直す */
   };
   step();
 }

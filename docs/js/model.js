@@ -107,7 +107,7 @@ var state = {
   mode: 'week',
   setupTaskView: 'adjust',   /* Setup の中のタスク欄のビュー（2026-09-29）。朝は調整から入る */   /* タスクタブ内のビュー: today | adjust | all */
   /* Today タブ内のビュー: setup（朝）| close（夜）。タブに入るたび時刻で既定を選び直す（2026-09-18） */
-  todayView: 'setup',
+  todayView: 'journal',   /* Setup・Close・一覧はなくした（2026-12-31）。このタブは Journal だけ */
   tlOpen: null,        /* 一覧で中身を開いている日 */
   tlYm: null,          /* 一覧の表示月 'YYYY-MM' */
   weekStart: null,

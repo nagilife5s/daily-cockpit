@@ -57,6 +57,7 @@
       if (cut) bm.textContent = '続き';
     });
     brief.setAttribute('aria-expanded', String(briefOpen));
+    try { if (window.DayBrief) DayBrief.brief(brief, date, briefOpen); } catch (e) {}   /* 授業の行と、勤務・確認の1行（2026-12-31） */
   }
   brief.addEventListener('click', function () { briefOpen = !briefOpen; drawBrief(); });
   var strip0 = renderDayStrip;

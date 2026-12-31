@@ -839,12 +839,8 @@ function renderDayTasks(pane, date) {
       msg.appendChild(el('b', null, '積み残し ' + od.length + '件'));
       msg.appendChild(document.createTextNode(' があります'));
       al.appendChild(msg);
-      var go = el('button', null, 'Setup で調整 →');
-      go.addEventListener('click', function () {
-        state.mode = 'today'; state.todayView = 'setup'; state.setupTaskView = 'adjust';
-        if (!state.selectedDate) state.selectedDate = realToday();
-        withTransition(refresh);
-      });
+      var go = el('button', null, '選んで今日へ →');      /* Setup はなくした（2026-12-31）。積み残しは選ぶ一覧の先頭に出る */
+      go.addEventListener('click', function () { if (typeof openTodayPicker === 'function') openTodayPicker(); });
       al.appendChild(go);
       wrap.appendChild(al);
     }

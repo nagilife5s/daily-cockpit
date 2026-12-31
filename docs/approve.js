@@ -234,7 +234,8 @@
     quick('明日', addDays(today, 1));
     /* カレンダーは、どの画面とも同じ部品（datepick.js。月曜始まり）で開く（2026-12-31） */
     var cal = apBtn('カレンダー', '', function () {
-      DP.open({ anchor: cal, value: now || null, title: key === 'date' ? '日付' : '締め切り', name: a.name || '',
+      ownCal = true;
+      DP.open({ anchor: cal, onClose: function () { ownCal = false; }, value: now || null, title: key === 'date' ? '日付' : '締め切り', name: a.name || '',
         onPick: function (d) { if (d) choose(a, key, d); } });
     });
     cal.setAttribute('aria-haspopup', 'dialog');
@@ -510,9 +511,25 @@
 
   /* ---- 画面 ---- */
   function otherDialog() {
-    return $all('[role="dialog"]:not(.ap-pop), .te-wrap, .dc-settings-back, #gtd-root .dlg')
-      .some(function (e) { return e.getClientRects().length > 0; });
+    return $all('[role="dialog"]:not(.ap-pop), .te-wrap, .dc-settings-back, #gtd-root .dlg, .g-shade, #month-root .mc-detail')
+      .some(function (e) {
+        if (ownCal && e.classList.contains('dp-pop')) return false;                             /* このカードから開いたカレンダー */
+        if (e.classList.contains('mc-detail') && getComputedStyle(e).position !== 'fixed') return false;   /* 横に並ぶ日の欄は重ならない */
+        return e.getClientRects().length > 0;
+      });
   }
+  /* ほかの画面が開いたら、すぐに引っ込める。閉じたら、同じカードを同じ所にすぐ出す（2026-12-31。前は3秒ごとの見直しまで、一覧にかぶさっていた）。
+     答えたことにはしない（open・later・handled は触らない） */
+  var ownCal = false, coverT = 0;
+  function cover() {
+    coverT = 0;
+    if (!open && !reply) return;
+    var hide = otherDialog();
+    if (hide === root.hidden) return;
+    root.hidden = hide;
+    if (!hide) renderPop();                      /* 隠れている間は場所を測れないので、置き直す */
+  }
+  function coverSoon() { if (!coverT) coverT = setTimeout(cover, 0); }
   function busy() {
     return document.visibilityState !== 'visible' || state.mode === 'check' || quietBusy() ||
       otherDialog();   /* ほかの画面が出ている間は重ねない */
@@ -715,6 +732,8 @@
   root.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') close(); });
   document.body.appendChild(root);
   window.addEventListener('resize', place);
+  new MutationObserver(coverSoon).observe(document.body, { childList: true });   /* 一覧や小窓は body のすぐ下に足される */
+  document.addEventListener('click', coverSoon, true); document.addEventListener('keyup', coverSoon, true);   /* 画面の中に開く物（日の欄・タイムラインの板） */
   if ($('#ude')) new MutationObserver(place).observe($('#ude'), { attributes: true, attributeFilter: ['style', 'class'] });   /* つかんで動かしたら付いていく */
   window.AP = { card: checkCard, isLater: function (id) { return !!later[id]; }, isHandled: function (id) { return !!handled[id]; },
     hasMerge: function (a) { return !!mergeTarget(a); } };

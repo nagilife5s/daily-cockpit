@@ -84,7 +84,7 @@
 .db-res{margin:0;font-size:12.5px;color:#3a4a5c;line-height:1.5}
 .db-kubun .tdy-chip{min-height:30px;cursor:pointer;background:#fff;color:#52616e;border-color:#c5d3e4}
 .db-kubun .tdy-chip[aria-pressed="true"]{color:#fff;background:#2d6ca3;border-color:#2d6ca3}
-.db-club select,.db-club input[type="time"]{min-height:34px;background:#fff;color:#223348;border-color:#c5d3e4}
+.db-club select{min-height:34px;background:#fff;color:#223348;border-color:#c5d3e4}
 
 /* ---- 小窓（勤務を直す／確認） ---- */
 .db-veil{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(20,30,50,.42)}
@@ -107,7 +107,7 @@
 
 body.touch .db-b,body.touch .db-kubun .tdy-chip{min-height:40px}
 body.touch .db-nb,body.touch .db-x{width:40px;height:40px}
-body.touch .db-club select,body.touch .db-club input[type="time"]{min-height:40px;font-size:16px}
+body.touch .db-club select{min-height:40px;font-size:16px}
 body.touch .db-undo{min-height:36px;padding:2px 8px}
 @media (max-width:560px){
   .db-veil{align-items:flex-end;padding:0}
@@ -115,6 +115,11 @@ body.touch .db-undo{min-height:36px;padding:2px 8px}
   .db-acts .db-b{flex:1 1 100%}
   .db-club{gap:6px}
 }
+/* 時刻を選ぶ板は、小窓（1200）より手前に */
+html.db-lock .dp-veil{z-index:1210}
+html.db-lock .dp-pop{z-index:1211}
+.db-times .dp-field{width:136px;box-sizing:border-box;border-color:#c5d3e4}
+.db-times .dp-field:not(.empty){background:#fff}
 .db-times{display:inline-flex;align-items:center;gap:6px;min-width:0}
 html.db-lock,html.db-lock body{overflow:hidden}
 .db-les b{font-size:10.5px;padding:1px 5px;border-radius:5px;background:#dff0e4;align-self:center;white-space:nowrap}
@@ -122,7 +127,7 @@ html.db-lock,html.db-lock body{overflow:hidden}
 @media (max-width:560px){
   .db-club select{flex:1 1 100%}
   .db-times{flex:1 1 100%}
-  .db-times input[type="time"]{flex:1 1 0;width:auto;min-width:0}
+  .db-times .dp-field{flex:1 1 0;width:auto}
 }
 
 /* ---- ⚠ の注意（セットアップちゃんが日誌に書いた食い違いの知らせ）。前は Setup のいちばん上に出ていた ---- */

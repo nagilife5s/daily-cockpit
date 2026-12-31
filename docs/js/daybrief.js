@@ -128,20 +128,27 @@
     return w;
   }
   function toggled(list, name) { var n = list.slice(), i = n.indexOf(name); if (i >= 0) n.splice(i, 1); else n.push(name); return n; }
+  var drawLate = false;      /* 時刻を選ぶ板が開いている間に来た描き直し（閉じてから描く） */
   var flushClub = null;      /* 待っている時刻の保存（小窓を閉じる・日を移る前に送る） */
   function clubRow(v, onChange) {
     var row = mk('div', 'tdy-club db-club');
     var sel = mk('select'); sel.setAttribute('aria-label', '部活の種類');
     var o0 = mk('option', null, '—（出ていない）'); o0.value = ''; sel.appendChild(o0);
     CLUB_OPTS.forEach(function (n) { var o = mk('option', null, n); o.value = n; if (v.club === n) o.selected = true; sel.appendChild(o); });
-    var i1 = mk('input'); i1.type = 'time'; i1.value = hhmm2(v.clubStart); i1.setAttribute('aria-label', '始めた時刻');
-    var i2 = mk('input'); i2.type = 'time'; i2.value = hhmm2(v.clubEnd); i2.setAttribute('aria-label', '終わった時刻');
-    /* 種類はすぐ保存。時刻は、打ち終わるのを 0.7 秒待つ（回している間に何度も書かない）。種類が空なら時刻は送らない */
+    /* 時刻は共通の部品（datepick.js）で選ぶ（2026-12-31。前はブラウザの時刻の欄）。校時のボタンは、勤務日以外の部活では使わないので出さない */
+    var field = function (key, label) {
+      var f = DP.timeField({ value: hhmm2(v[key]), label: label, ctx: function () { return { periods: false, onClose: shut }; } });
+      f.querySelector('.dp-fb').setAttribute('data-k', key);      /* 小窓を描き直しても、同じ欄に戻る */
+      return f;
+    };
+    var i1 = field('clubStart', '始めた時刻'), i2 = field('clubEnd', '終わった時刻');
+    /* 種類はすぐ保存。時刻は、選ぶ板を閉じたときに1回だけ保存する（時を選んだだけの途中の時刻は書かない）。×で消したときは 0.7 秒待つ。種類が空なら時刻は送らない */
     var timer = null;
-    var send = function () { if (timer) { clearTimeout(timer); timer = null; } if (flushClub === send) flushClub = null; onChange({ club: sel.value || null, clubStart: sel.value ? (i1.value || null) : null, clubEnd: sel.value ? (i2.value || null) : null }); };
-    var later = function () { if (!sel.value) return; if (timer) clearTimeout(timer); timer = setTimeout(send, 700); flushClub = send; };
+    var send = function () { if (timer) { clearTimeout(timer); timer = null; } if (flushClub === send) flushClub = null; onChange({ club: sel.value || null, clubStart: sel.value ? (hhmm2(i1.value) || null) : null, clubEnd: sel.value ? (hhmm2(i2.value) || null) : null }); };
+    var later = function () { if (!sel.value) return; if (timer) clearTimeout(timer); timer = DP.isOpen() ? null : setTimeout(send, 700); flushClub = send; };
+    var shut = function () { if (flushClub === send) send(); if (drawLate) { drawLate = false; redraw(); } };
     sel.addEventListener('change', function () { if (!sel.value) { i1.value = ''; i2.value = ''; } send(); });
-    [i1, i2].forEach(function (x) { x.addEventListener('change', later); x.addEventListener('blur', function () { if (timer) send(); }); });
+    [i1, i2].forEach(function (x) { x.addEventListener('change', later); });
     var tm = mk('span', 'db-times'); tm.appendChild(i1); tm.appendChild(mk('span', 'st', '〜')); tm.appendChild(i2);
     row.appendChild(sel); row.appendChild(tm);
     return row;
@@ -435,6 +442,7 @@
     var old = root.querySelector('.db-asks');
     var keep = old && document.activeElement && old.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName);
     if (keep) return;
+    if (old && window.DP && DP.isOpen() && old.querySelector('.dp-fb[aria-expanded="true"]')) { drawLate = true; return; }      /* カードの時刻を選んでいる間は描き直さない */
     if (old) old.remove();
     var head = root.querySelector('.nt-pagehead'), box = asksBox(false);
     if (head) root.insertBefore(box, head.nextSibling); else root.insertBefore(box, root.firstChild);
@@ -462,6 +470,7 @@
     else { var k = [].filter.call(document.querySelectorAll('#journal-root .db-jd, #pane-pc .db-kinmu, .one-brief .db-kfix'), function (x) { return x.offsetParent; })[0]; if (k && k.offsetParent) k.focus({ preventScroll: true }); }
   }
   function onKey(e) {
+    if (window.DP && DP.isOpen()) return;      /* 上に時刻の板が出ている間は、板のキー操作に任せる */
     if (e.key === 'Escape' && !e.isComposing) { e.stopPropagation(); closeDlg(); return; }
     if (e.key !== 'Tab') return;
     var box = document.querySelector('.db-dlg'); if (!box) return;
@@ -475,6 +484,7 @@
   function openKinmu(date) { opener = document.activeElement; dlg = { date: date }; if (typeof ensureDay === 'function') ensureDay(date); drawDlg(); }
   function drawDlg() {
     var old = document.getElementById('db-veil'), keepFocus = null, top0 = 0;
+    if (old && dlg && window.DP && DP.isOpen()) { drawLate = true; return; }
     if (old) { var ob = old.querySelector('.db-dlg'); top0 = ob ? ob.scrollTop : 0; var ae = document.activeElement; if (ae && old.contains(ae) && /^(INPUT|SELECT)$/.test(ae.tagName)) return; keepFocus = ae && old.contains(ae) ? (ae.getAttribute('data-k') || ae.textContent) : null; old.remove(); }
     if (!dlg) return;
     var veil = mk('div', 'db-veil'); veil.id = 'db-veil';
